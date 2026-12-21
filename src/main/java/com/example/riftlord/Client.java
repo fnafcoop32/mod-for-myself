@@ -45,6 +45,26 @@ final class Client {
         if (player == null || !KEYS[2].isDown() || !Abilities.fullSet(player)) { held = 0; return; }
         if (held > CHARGE) return; // чтобы повторить, отпустите кнопку
         held++;
+        // Нарастающее красно-чёрное кольцо энергии вокруг руки во время зарядки.
+        var level = player.level();
+        var eye = player.getEyePosition();
+        var look = player.getLookAngle();
+        var right = net.minecraft.world.phys.Vec3.directionFromRotation(0, player.getYRot() + 90);
+        var hand = eye.add(look.scale(0.48)).add(right.scale(0.38)).add(0, -0.32, 0);
+        double radius = 0.18 + 0.42 * held / (double) CHARGE;
+        for (int i = 0; i < 10; i++) {
+            double a = i * Math.PI / 5 + held * 0.22;
+            double x = hand.x + Math.cos(a) * radius;
+            double y = hand.y + Math.sin(a) * radius;
+            double z = hand.z + Math.sin(a * 1.7) * radius * 0.35;
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.SOUL_FIRE_FLAME, x, y, z, 0, 0.015, 0);
+            if (i % 2 == 0)
+                level.addParticle(net.minecraft.core.particles.ParticleTypes.PORTAL, x, y, z, 0, 0.025, 0);
+        }
+        if (held % 5 == 0) {
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.FLASH, hand.x, hand.y, hand.z, 0, 0, 0);
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.CRIT, hand.x, hand.y, hand.z, 0.12, 0.12, 0.12);
+        }
         int bars = held * 10 / CHARGE;
         player.displayClientMessage(Component.literal("|".repeat(bars) + ".".repeat(10 - bars)), true);
         if (held == CHARGE) {

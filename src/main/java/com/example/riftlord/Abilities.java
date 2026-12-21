@@ -53,8 +53,8 @@ final class Abilities {
                 launch(level, p, 24, 3, 3.2, 1, 8f, true, false);
                 launch(level, p, 24, 3, 3.2, -1, 8f, true, false);
             }
-            case 2 -> launch(level, p, 64, 4, 8, 0, 40f, true, true);
-            case 3 -> DOMAINS.put(p.getUUID(), new Domain(level.dimension(), p.position(), now + 200));
+            case 2 -> launch(level, p, 128, 6, 14, 0, 40f, true, true);
+            case 3 -> DOMAINS.put(p.getUUID(), new Domain(level.dimension(), p.position(), now + 600));
         }
         level.playSound(null, p.blockPosition(),
                 id == 3 ? SoundEvents.WITHER_SPAWN : SoundEvents.PLAYER_ATTACK_SWEEP,
@@ -101,6 +101,12 @@ final class Abilities {
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.breaks) cut(f, BlockPos.containing(at));
+                    if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
+                        f.level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y, at.z, 2, 0.18, 0.18, 0.18, 0.015);
+                        f.level.sendParticles(ParticleTypes.PORTAL, at.x, at.y, at.z, 3, 0.22, 0.22, 0.22, 0.08);
+                    } else if (!f.big && ((int) (s * 2)) % 6 == 0 && Math.abs(t) < 0.7) {
+                        f.level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 2, 0.12, 0.12, 0.12, 0.12);
+                    }
                 }
             }
             f.done = next;
@@ -116,7 +122,8 @@ final class Abilities {
             e.invulnerableTime = 0;
             e.hurt(f.big ? f.level.damageSources().indirectMagic(f.owner, f.owner)
                     : f.level.damageSources().playerAttack(f.owner), f.damage);
-            f.level.sendParticles(ParticleTypes.CRIT, e.getX(), e.getY(0.5), e.getZ(), 12, 0.3, 0.4, 0.3, 0.3);
+            f.level.sendParticles(ParticleTypes.CRIT, e.getX(), e.getY(0.5), e.getZ(), 28, 0.45, 0.55, 0.45, 0.35);
+            f.level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, e.getX(), e.getY(0.5), e.getZ(), 8, 0.35, 0.45, 0.35, 0.02);
         }
     }
 
@@ -146,19 +153,43 @@ final class Abilities {
             DOMAINS.remove(p.getUUID());
             return;
         }
-        if (now % 10 != 0) return;
-        for (int i = 0; i < 64; i++) {
-            double a = i * Math.PI / 32;
-            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-                    d.center.x + 15 * Math.cos(a), d.center.y + 0.2, d.center.z + 15 * Math.sin(a),
-                    3, 0, 1, 0, 0);
+        // Закрытая сферическая граница: мягко возвращает существ внутрь купола.
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
+                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(19),
+                e -> e.isAlive() && e.position().distanceTo(d.center) > 17.5)) {
+            Vec3 inward = d.center.subtract(e.position()).normalize();
+            e.setDeltaMovement(e.getDeltaMovement().add(inward.scale(0.55)));
+            e.hurtMarked = true;
+        }
+        if (now % 5 != 0) return;
+        // Несколько широтных колец формируют видимую закрытую сферу.
+        for (int ring = 0; ring <= 6; ring++) {
+            double latitude = -Math.PI / 2 + ring * Math.PI / 6;
+            double ringRadius = 17.5 * Math.cos(latitude);
+            double y = d.center.y + 17.5 * Math.sin(latitude);
+            for (int i = 0; i < 32; i++) {
+                double a = i * Math.PI / 16;
+                double x = d.center.x + ringRadius * Math.cos(a);
+                double z = d.center.z + ringRadius * Math.sin(a);
+                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, y, z, 1, 0.025, 0.035, 0.025, 0.005);
+                if (i % 4 == 0)
+                    level.sendParticles(ParticleTypes.PORTAL, x, y, z, 2, 0.08, 0.08, 0.08, 0.08);
+            }
+        }
+        // Красные искры у основания купола и вспышки в воздухе.
+        for (int i = 0; i < 48; i++) {
+            double a = i * Math.PI / 24;
+            level.sendParticles(ParticleTypes.FLAME,
+                    d.center.x + 17.5 * Math.cos(a), d.center.y + 0.15, d.center.z + 17.5 * Math.sin(a),
+                    2, 0.04, 0.25, 0.04, 0.01);
         }
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
-                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(15),
-                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= 15)) {
+                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(17.5),
+                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= 17.5)) {
             e.invulnerableTime = 0;
             e.hurt(level.damageSources().indirectMagic(p, p), 4f);
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY(0.5), e.getZ(), 1, 0, 0, 0, 0);
+            level.sendParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY(0.5), e.getZ(), 4, 0.18, 0.25, 0.18, 0.02);
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, e.getX(), e.getY(0.5), e.getZ(), 5, 0.2, 0.35, 0.2, 0.015);
         }
     }
 

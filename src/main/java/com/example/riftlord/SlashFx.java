@@ -19,7 +19,7 @@ final class SlashFx {
     }
 
     private static int life(FxPayload fx) {
-        return (int) Math.ceil(fx.range() / (fx.big() ? 4 : 3)) + 4;
+        return (int) Math.ceil(fx.range() / (fx.big() ? 6 : 3)) + 4;
     }
 
     static void render(RenderLevelStageEvent e) {
@@ -42,7 +42,7 @@ final class SlashFx {
         for (Active a : LIST) {
             FxPayload fx = a.fx;
             float age = now - a.start + partial;
-            double dist = Math.min(fx.range(), age * (fx.big() ? 4 : 3));
+            double dist = Math.min(fx.range(), age * (fx.big() ? 6 : 3));
             float fade = Math.max(0, Math.min(1, (life(fx) - age) / 4));
             int alpha = (int) (255 * fade);
             Vec3 f = fx.dir().normalize();
@@ -71,10 +71,10 @@ final class SlashFx {
                 arc(vc, m, center, across, f, w * 0.9, 0.2, 255, 100, 80, alpha);
             } else {
                 // Space Slash: массивный пространственный разрез.
-                double w = 8.5 * Math.min(1, 0.35 + dist / 9);
-                arc(vc, m, center, across, f, w * 1.12, 2.0, 35, 0, 12, alpha / 2);
-                arc(vc, m, center, across, f, w, 1.15, 155, 8, 38, alpha * 3 / 4);
-                arc(vc, m, center, across, f, w * 0.92, 0.55, 255, 30, 55, alpha);
+                double w = 15.5 * Math.min(1, 0.28 + dist / 12);
+                arc(vc, m, center, across, f, w * 1.18, 3.2, 25, 0, 10, alpha / 2);
+                arc(vc, m, center, across, f, w, 1.9, 155, 5, 30, alpha * 3 / 4);
+                arc(vc, m, center, across, f, w * 0.94, 0.8, 255, 25, 48, alpha);
                 arc(vc, m, center, across, f, w * 0.78, 0.2, 255, 190, 210, alpha * 4 / 5);
             }
         }
