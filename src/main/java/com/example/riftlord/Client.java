@@ -57,9 +57,9 @@ final class Client {
             double x = hand.x + Math.cos(a) * radius;
             double y = hand.y + Math.sin(a) * radius;
             double z = hand.z + Math.sin(a * 1.7) * radius * 0.35;
-            level.addParticle(net.minecraft.core.particles.ParticleTypes.SOUL_FIRE_FLAME, x, y, z, 0, 0.015, 0);
+            level.addParticle(CrimsonDimension.scarletDust(1.2f), x, y, z, 0, 0.015, 0);
             if (i % 2 == 0)
-                level.addParticle(net.minecraft.core.particles.ParticleTypes.PORTAL, x, y, z, 0, 0.025, 0);
+                level.addParticle(CrimsonDimension.scarletDust(0.85f), x, y, z, 0, 0.025, 0);
         }
         if (held % 5 == 0) {
             level.addParticle(net.minecraft.core.particles.ParticleTypes.FLASH, hand.x, hand.y, hand.z, 0, 0, 0);
