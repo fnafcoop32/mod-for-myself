@@ -48,12 +48,12 @@ final class Abilities {
         ready[id] = now + COOLDOWN[id];
         DamageSource melee = level.damageSources().playerAttack(p);
         switch (id) {
-            case 0 -> launch(level, p, 20, 3, 1.5, 0, 10f, false, false);
+            case 0 -> launch(level, p, 20, 3, 2.6, 0, 10f, true, false);
             case 1 -> {
-                launch(level, p, 24, 3, 2, 1, 8f, true, false);
-                launch(level, p, 24, 3, 2, -1, 8f, true, false);
+                launch(level, p, 24, 3, 3.2, 1, 8f, true, false);
+                launch(level, p, 24, 3, 3.2, -1, 8f, true, false);
             }
-            case 2 -> launch(level, p, 64, 4, 5, 0, 40f, true, true);
+            case 2 -> launch(level, p, 64, 4, 8, 0, 40f, true, true);
             case 3 -> DOMAINS.put(p.getUUID(), new Domain(level.dimension(), p.position(), now + 200));
         }
         level.playSound(null, p.blockPosition(),
@@ -150,12 +150,12 @@ final class Abilities {
         for (int i = 0; i < 64; i++) {
             double a = i * Math.PI / 32;
             level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-                    d.center.x + 10 * Math.cos(a), d.center.y + 0.2, d.center.z + 10 * Math.sin(a),
+                    d.center.x + 15 * Math.cos(a), d.center.y + 0.2, d.center.z + 15 * Math.sin(a),
                     3, 0, 1, 0, 0);
         }
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
-                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(10),
-                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= 10)) {
+                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(15),
+                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= 15)) {
             e.invulnerableTime = 0;
             e.hurt(level.damageSources().indirectMagic(p, p), 4f);
             level.sendParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY(0.5), e.getZ(), 1, 0, 0, 0, 0);

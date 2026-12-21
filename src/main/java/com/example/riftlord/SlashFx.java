@@ -54,27 +54,28 @@ final class SlashFx {
             Vec3 center = fx.start().add(f.scale(dist));
 
             if (!fx.big() && fx.tilt() == 0) {
-                // Обычный Slash: широкая дуга с динамическим раскрытием.
-                // Это только клиентская геометрия; параметры атаки на сервере не меняются.
-                double progress = Math.min(1.0, dist / 7.0);
+                // Default Slash: широкая раскрывающаяся дуга, увеличенная для вида от первого лица.
+                double progress = Math.min(1.0, dist / 8.0);
                 double ease = progress * progress * (3.0 - 2.0 * progress);
                 double pulse = 0.96 + 0.04 * Math.sin(age * 1.35);
-                double w = (1.45 + 1.85 * ease) * pulse;
-
-                arc(vc, m, center, across, f, w * 1.12, 1.05, 105, 5, 18, alpha / 3);
-                arc(vc, m, center, across, f, w, 0.72, 205, 12, 32, alpha * 3 / 4);
-                arc(vc, m, center, across, f, w * 0.91, 0.27, 255, 54, 38, alpha);
-                arc(vc, m, center, across, f, w * 0.76, 0.095, 255, 205, 178, alpha * 4 / 5);
+                double w = (2.8 + 2.0 * ease) * pulse;
+                arc(vc, m, center, across, f, w * 1.13, 1.25, 100, 4, 15, alpha / 3);
+                arc(vc, m, center, across, f, w, 0.82, 205, 8, 28, alpha * 3 / 4);
+                arc(vc, m, center, across, f, w * 0.91, 0.32, 255, 48, 34, alpha);
+                arc(vc, m, center, across, f, w * 0.76, 0.12, 255, 210, 185, alpha * 4 / 5);
+            } else if (!fx.big()) {
+                // Double Slash: две увеличенные дуги с разными наклонами.
+                double w = 3.6 * Math.min(1, 0.35 + dist / 6);
+                arc(vc, m, center, across, f, w * 1.12, 1.0, 95, 0, 15, alpha / 3);
+                arc(vc, m, center, across, f, w, 0.55, 235, 18, 30, alpha * 3 / 4);
+                arc(vc, m, center, across, f, w * 0.9, 0.2, 255, 100, 80, alpha);
             } else {
-                // Прежний стиль для Double Slash и Space Slash.
-                double w = (fx.big() ? 5 : 2) * Math.min(1, 0.25 + dist / 5);
-                if (fx.big()) {
-                    arc(vc, m, center, across, f, w, 1.4, 130, 40, 255, alpha / 2);
-                    arc(vc, m, center, across, f, w * 0.95, 0.45, 235, 220, 255, alpha);
-                } else {
-                    arc(vc, m, center, across, f, w, 0.7, 255, 60, 20, alpha / 2);
-                    arc(vc, m, center, across, f, w * 0.9, 0.22, 255, 220, 140, alpha);
-                }
+                // Space Slash: массивный пространственный разрез.
+                double w = 8.5 * Math.min(1, 0.35 + dist / 9);
+                arc(vc, m, center, across, f, w * 1.12, 2.0, 35, 0, 12, alpha / 2);
+                arc(vc, m, center, across, f, w, 1.15, 155, 8, 38, alpha * 3 / 4);
+                arc(vc, m, center, across, f, w * 0.92, 0.55, 255, 30, 55, alpha);
+                arc(vc, m, center, across, f, w * 0.78, 0.2, 255, 190, 210, alpha * 4 / 5);
             }
         }
         buffers.endBatch(RenderType.lightning());
