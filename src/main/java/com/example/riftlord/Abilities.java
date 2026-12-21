@@ -1,6 +1,8 @@
 package com.example.riftlord;
 
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -102,7 +104,7 @@ final class Abilities {
                     strike(f, at);
                     if (f.breaks) cut(f, BlockPos.containing(at));
                     if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
-                        f.level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y, at.z, 2, 0.18, 0.18, 0.18, 0.015);
+                        f.level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 2, 0.18, 0.18, 0.18, 0.015);
                         f.level.sendParticles(ParticleTypes.PORTAL, at.x, at.y, at.z, 3, 0.22, 0.22, 0.22, 0.08);
                     } else if (!f.big && ((int) (s * 2)) % 6 == 0 && Math.abs(t) < 0.7) {
                         f.level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 2, 0.12, 0.12, 0.12, 0.12);
@@ -137,6 +139,49 @@ final class Abilities {
         f.level.destroyBlock(pos, false, f.owner);
     }
 
+    private static final double DOMAIN_RADIUS = 50.0;
+    private static final BlockParticleOption BLACK_DUST = new BlockParticleOption(
+            ParticleTypes.FALLING_DUST, Blocks.BLACKSTONE.defaultBlockState());
+    private static final BlockParticleOption RED_DUST = new BlockParticleOption(
+            ParticleTypes.FALLING_DUST, Blocks.RED_NETHER_BRICKS.defaultBlockState());
+    private static final BlockParticleOption DARK_DUST = new BlockParticleOption(
+            ParticleTypes.FALLING_DUST, Blocks.OBSIDIAN.defaultBlockState());
+
+    private static void blockFx(ServerLevel level, BlockParticleOption particle, Vec3 pos, int count,
+                                double spread, double speed) {
+        level.sendParticles(particle, pos.x, pos.y, pos.z, count, spread, spread, spread, speed);
+    }
+
+    // Частицами строим визуальные силуэты островов: сами блоки мира не меняются.
+    private static void floatingIsland(ServerLevel level, Vec3 c, double radius) {
+        for (int layer = 0; layer < 4; layer++) {
+            double r = radius * (1.0 - layer * 0.19);
+            double y = c.y - layer * 1.15;
+            int points = Math.max(16, (int)(r * 5));
+            for (int i = 0; i < points; i++) {
+                double a = i * Math.PI * 2 / points;
+                Vec3 edge = new Vec3(c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r);
+                blockFx(level, layer == 0 ? BLACK_DUST : DARK_DUST, edge, 2, 0.18, 0.015);
+            }
+        }
+        // Красные жилы под островом.
+        for (int i = 0; i < 9; i++) {
+            double a = i * Math.PI * 2 / 9;
+            Vec3 vein = new Vec3(c.x + Math.cos(a) * radius * 0.45,
+                    c.y - 2.5, c.z + Math.sin(a) * radius * 0.45);
+            level.sendParticles(ParticleTypes.FLAME, vein.x, vein.y, vein.z, 3, 0.12, 0.45, 0.12, 0.01);
+        }
+    }
+
+    private static void voidColumn(ServerLevel level, Vec3 c, double height) {
+        for (int y = 0; y <= height; y += 2) {
+            Vec3 at = c.add(0, y, 0);
+            blockFx(level, y % 4 == 0 ? BLACK_DUST : RED_DUST, at, 5, 0.28, 0.01);
+            if (y % 6 == 0)
+                level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 2, 0.2, 0.2, 0.2, 0.005);
+        }
+    }
+
     static void tick(Player p) {
         if (!(p.level() instanceof ServerLevel level)) return;
         long now = level.getGameTime();
@@ -153,43 +198,73 @@ final class Abilities {
             DOMAINS.remove(p.getUUID());
             return;
         }
-        // Закрытая сферическая граница: мягко возвращает существ внутрь купола.
+        // Сферическая граница диаметром 100 блоков.
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
-                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(19),
-                e -> e.isAlive() && e.position().distanceTo(d.center) > 17.5)) {
+                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(DOMAIN_RADIUS + 2),
+                e -> e.isAlive() && e.position().distanceTo(d.center) > DOMAIN_RADIUS)) {
             Vec3 inward = d.center.subtract(e.position()).normalize();
-            e.setDeltaMovement(e.getDeltaMovement().add(inward.scale(0.55)));
+            e.setDeltaMovement(e.getDeltaMovement().add(inward.scale(0.75)));
             e.hurtMarked = true;
         }
         if (now % 5 != 0) return;
-        // Несколько широтных колец формируют видимую закрытую сферу.
-        for (int ring = 0; ring <= 6; ring++) {
-            double latitude = -Math.PI / 2 + ring * Math.PI / 6;
-            double ringRadius = 17.5 * Math.cos(latitude);
-            double y = d.center.y + 17.5 * Math.sin(latitude);
-            for (int i = 0; i < 32; i++) {
-                double a = i * Math.PI / 16;
-                double x = d.center.x + ringRadius * Math.cos(a);
-                double z = d.center.z + ringRadius * Math.sin(a);
-                level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x, y, z, 1, 0.025, 0.035, 0.025, 0.005);
-                if (i % 4 == 0)
-                    level.sendParticles(ParticleTypes.PORTAL, x, y, z, 2, 0.08, 0.08, 0.08, 0.08);
+
+        // Чёрная наружная оболочка: плотная сферическая сетка из обсидиановой пыли.
+        // Красные разломы пересекают оболочку вертикальными дугами.
+        for (int lat = 0; lat <= 12; lat++) {
+            double phi = -Math.PI / 2 + lat * Math.PI / 12;
+            double rr = DOMAIN_RADIUS * Math.cos(phi);
+            double y = d.center.y + DOMAIN_RADIUS * Math.sin(phi);
+            int points = Math.max(12, (int)(rr * 2.2));
+            for (int i = 0; i < points; i++) {
+                double a = i * Math.PI * 2 / points;
+                Vec3 at = new Vec3(d.center.x + rr * Math.cos(a), y, d.center.z + rr * Math.sin(a));
+                blockFx(level, BLACK_DUST, at, 2, 0.22, 0.005);
             }
         }
-        // Красные искры у основания купола и вспышки в воздухе.
-        for (int i = 0; i < 48; i++) {
-            double a = i * Math.PI / 24;
-            level.sendParticles(ParticleTypes.FLAME,
-                    d.center.x + 17.5 * Math.cos(a), d.center.y + 0.15, d.center.z + 17.5 * Math.sin(a),
-                    2, 0.04, 0.25, 0.04, 0.01);
+        for (int crack = 0; crack < 12; crack++) {
+            double a = crack * Math.PI / 6 + now * 0.002;
+            for (int step = 0; step <= 24; step++) {
+                double phi = -Math.PI / 2 + step * Math.PI / 24;
+                double rr = DOMAIN_RADIUS * Math.cos(phi);
+                Vec3 at = new Vec3(d.center.x + rr * Math.cos(a + Math.sin(step * 0.7) * 0.035),
+                        d.center.y + DOMAIN_RADIUS * Math.sin(phi),
+                        d.center.z + rr * Math.sin(a + Math.sin(step * 0.7) * 0.035));
+                level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 3, 0.16, 0.16, 0.16, 0.003);
+                if (step % 3 == 0) blockFx(level, RED_DUST, at, 2, 0.12, 0.005);
+            }
+        }
+
+        // Внутренние парящие острова, колонны и центральный шпиль.
+        for (int i = 0; i < 6; i++) {
+            double a = i * Math.PI / 3 + now * 0.0008;
+            double r = 19 + (i % 2) * 10;
+            Vec3 island = d.center.add(Math.cos(a) * r, 12 + (i % 3) * 7, Math.sin(a) * r);
+            floatingIsland(level, island, 4.5 + (i % 2) * 1.5);
+            if (i % 2 == 0) voidColumn(level, island.add(0, -3, 0), 13);
+        }
+        voidColumn(level, d.center.add(0, -2, 0), 38);
+        // Красные космические частицы внутри купола.
+        for (int i = 0; i < 90; i++) {
+            double a = i * 2.399963;
+            double r = 4 + (i % 23) * 1.75;
+            double y = d.center.y - 8 + (i * 13 % 42);
+            Vec3 at = new Vec3(d.center.x + Math.cos(a) * r, y, d.center.z + Math.sin(a) * r);
+            level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 1, 0.08, 0.18, 0.08, 0.002);
+        }
+
+        // Багровое основание арены.
+        for (int i = 0; i < 160; i++) {
+            double a = i * Math.PI * 2 / 160;
+            Vec3 at = d.center.add(Math.cos(a) * DOMAIN_RADIUS, 0.15, Math.sin(a) * DOMAIN_RADIUS);
+            level.sendParticles(ParticleTypes.FLAME, at.x, at.y, at.z, 2, 0.06, 0.22, 0.06, 0.008);
         }
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
-                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(17.5),
-                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= 17.5)) {
+                new net.minecraft.world.phys.AABB(d.center, d.center).inflate(DOMAIN_RADIUS),
+                e -> e != p && e.isAlive() && !e.isAlliedTo(p) && e.position().distanceTo(d.center) <= DOMAIN_RADIUS)) {
             e.invulnerableTime = 0;
             e.hurt(level.damageSources().indirectMagic(p, p), 4f);
             level.sendParticles(ParticleTypes.SWEEP_ATTACK, e.getX(), e.getY(0.5), e.getZ(), 4, 0.18, 0.25, 0.18, 0.02);
-            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, e.getX(), e.getY(0.5), e.getZ(), 5, 0.2, 0.35, 0.2, 0.015);
+            level.sendParticles(ParticleTypes.FLAME, e.getX(), e.getY(0.5), e.getZ(), 8, 0.2, 0.35, 0.2, 0.015);
         }
     }
 
