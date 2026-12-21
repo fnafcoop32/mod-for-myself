@@ -1,6 +1,7 @@
 package com.example.riftlord;
 
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
@@ -31,81 +32,27 @@ final class CrimsonDimension {
 
     static List<Entity> create(ServerLevel level, Vec3 center) {
         List<Entity> created = new ArrayList<>();
-        createBlackDome(level, center, created);
         createFloor(level, center, created);
-        createFloatingIslands(level, center, created);
-        createPillars(level, center, created);
+        for (int band = 0; band < 9; band++) createShellBand(level, center, created, band);
+        createRim(level, center, created);
+        createStructures(level, center, created);
         return created;
     }
 
-    private static void createBlackDome(ServerLevel level, Vec3 c, List<Entity> out) {
-        // Black concrete panels make a closed, dark upper hemisphere.
-        // Panels overlap slightly to hide gaps caused by the spherical curvature.
-        double latitudeStep = Math.toRadians(10.0);
-        for (int band = 0; band < 9; band++) {
-            double latitude = Math.toRadians(5.0 + band * 10.0);
-            double ringRadius = RADIUS * Math.cos(latitude);
-            int segments = Math.max(8, (int) Math.round((2.0 * Math.PI * ringRadius) / 8.5));
-            double segmentAngle = 2.0 * Math.PI / segments;
-            float panelWidth = (float) Math.max(3.0, ringRadius * segmentAngle * 1.22);
-            float panelHeight = (float) (RADIUS * latitudeStep * 1.22);
-
-            for (int part = 0; part < segments; part++) {
-                double longitude = part * segmentAngle;
-                Vec3 normal = new Vec3(
-                        Math.cos(latitude) * Math.cos(longitude),
-                        Math.sin(latitude),
-                        Math.cos(latitude) * Math.sin(longitude));
-                addPanel(level, out, Blocks.BLACK_CONCRETE.defaultBlockState(),
-                        c.add(normal.scale(RADIUS)), panelWidth, panelHeight, 1.65f, normal);
-            }
-        }
-        addPanel(level, out, Blocks.BLACK_CONCRETE.defaultBlockState(), c.add(0, RADIUS, 0),
-                12.0f, 12.0f, 1.8f, new Vec3(0, 1, 0));
-
-        // Fourteen jagged scarlet fissures run from the crown towards the rim.
-        for (int seam = 0; seam < 14; seam++) {
-            double baseLongitude = seam * (Math.PI * 2.0 / 14.0);
-            for (int step = 0; step < 9; step++) {
-                double latitude = Math.toRadians(7.0 + step * 9.0);
-                double longitude = baseLongitude + Math.sin(step * 1.7 + seam) * 0.035;
-                Vec3 normal = new Vec3(
-                        Math.cos(latitude) * Math.cos(longitude),
-                        Math.sin(latitude),
-                        Math.cos(latitude) * Math.sin(longitude));
-                Vec3 position = c.add(normal.scale(RADIUS + 0.22));
-                float width = 0.24f + (step % 3) * 0.07f;
-                addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
-                        width, 3.0f, 0.22f, normal);
-            }
-        }
-
-        // A broken scarlet ring outlines the bottom edge of the dome.
-        for (int i = 0; i < 48; i++) {
-            if (i % 6 == 0) continue;
-            double angle = i * Math.PI * 2.0 / 48.0;
-            Vec3 position = c.add(Math.cos(angle) * RADIUS, 0.18, Math.sin(angle) * RADIUS);
-            Vec3 normal = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
-            addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
-                    2.4f, 0.28f, 0.22f, normal);
-        }
-    }
-
-    private static void createFloor(ServerLevel level, Vec3 c, List<Entity> out) {
-        // A blackstone floor is rendered just above the ground; the world itself is untouched.
+    /** Build the dark floor first; the upper shell is added band-by-band during activation. */
+    static void createFloor(ServerLevel level, Vec3 c, List<Entity> out) {
         final int step = 12;
         for (int x = -48; x <= 48; x += step) {
             for (int z = -48; z <= 48; z += step) {
                 double px = x + step / 2.0;
                 double pz = z + step / 2.0;
-                if (px * px + pz * pz > 50.0 * 50.0) continue;
+                if (px * px + pz * pz > RADIUS * RADIUS) continue;
                 addPanel(level, out, Blocks.BLACKSTONE.defaultBlockState(),
                         c.add(px, -0.12, pz), step + 0.45f, step + 0.45f, 0.35f,
                         new Vec3(0, 1, 0));
             }
         }
 
-        // Broken red concentric inlays in the floor.
         for (int radius : new int[]{15, 30, 45}) {
             for (int i = 0; i < 32; i++) {
                 if ((i + radius) % 7 == 0) continue;
@@ -117,7 +64,57 @@ final class CrimsonDimension {
         }
     }
 
-    private static void createFloatingIslands(ServerLevel level, Vec3 c, List<Entity> out) {
+    /** One horizontal band of the black upper hemisphere plus its living scarlet seams. */
+    static void createShellBand(ServerLevel level, Vec3 c, List<Entity> out, int band) {
+        if (band < 0 || band >= 9) return;
+        double latitude = Math.toRadians(5.0 + band * 10.0);
+        double ringRadius = RADIUS * Math.cos(latitude);
+        int segments = Math.max(8, (int) Math.round((2.0 * Math.PI * ringRadius) / 8.5));
+        double segmentAngle = 2.0 * Math.PI / segments;
+        float panelWidth = (float) Math.max(3.0, ringRadius * segmentAngle * 1.30);
+        float panelHeight = (float) (RADIUS * Math.toRadians(10.0) * 1.30);
+
+        for (int part = 0; part < segments; part++) {
+            double longitude = part * segmentAngle;
+            Vec3 normal = new Vec3(
+                    Math.cos(latitude) * Math.cos(longitude),
+                    Math.sin(latitude),
+                    Math.cos(latitude) * Math.sin(longitude));
+            addPanel(level, out, Blocks.BLACK_CONCRETE.defaultBlockState(),
+                    c.add(normal.scale(RADIUS)), panelWidth, panelHeight, 1.8f, normal);
+        }
+
+        // Fourteen offset fissure segments per band; their particles keep crawling while active.
+        for (int seam = 0; seam < 14; seam++) {
+            double longitude = seam * (Math.PI * 2.0 / 14.0) + Math.sin(band * 1.7 + seam) * 0.035;
+            Vec3 normal = new Vec3(
+                    Math.cos(latitude) * Math.cos(longitude),
+                    Math.sin(latitude),
+                    Math.cos(latitude) * Math.sin(longitude));
+            Vec3 position = c.add(normal.scale(RADIUS + 0.24));
+            float width = 0.24f + (band % 3) * 0.07f;
+            addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
+                    width, 3.2f, 0.24f, normal);
+        }
+    }
+
+    static void createRim(ServerLevel level, Vec3 c, List<Entity> out) {
+        for (int i = 0; i < 48; i++) {
+            if (i % 6 == 0) continue;
+            double angle = i * Math.PI * 2.0 / 48.0;
+            Vec3 position = c.add(Math.cos(angle) * RADIUS, 0.18, Math.sin(angle) * RADIUS);
+            Vec3 normal = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
+            addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
+                    2.4f, 0.28f, 0.22f, normal);
+        }
+    }
+
+    static void createStructures(ServerLevel level, Vec3 c, List<Entity> out) {
+        createFloatingIslands(level, c, out);
+        createPillars(level, c, out);
+    }
+
+    static void createFloatingIslands(ServerLevel level, Vec3 c, List<Entity> out) {
         // Six sizeable floating islands. Each is built from scaled BlockDisplay cubes,
         // giving the islands actual 3D block geometry rather than particle silhouettes.
         for (int i = 0; i < 6; i++) {
@@ -167,7 +164,7 @@ final class CrimsonDimension {
                 0.8f, 1.5f, 0.8f);
     }
 
-    private static void createPillars(ServerLevel level, Vec3 c, List<Entity> out) {
+    static void createPillars(ServerLevel level, Vec3 c, List<Entity> out) {
         // Six monumental black pillars with broad bases, red bands and stone caps.
         for (int i = 0; i < 6; i++) {
             double angle = i * Math.PI / 3.0 + Math.PI / 6.0;
@@ -192,6 +189,27 @@ final class CrimsonDimension {
                     2.1f, 1.1f, 2.1f);
             addCube(level, out, Blocks.OBSIDIAN.defaultBlockState(), x, baseY + 23.2, z,
                     1.2f, 1.6f, 1.2f);
+
+            // Raised scarlet rune strokes on two faces of every pillar.
+            for (int glyph = 0; glyph < 3; glyph++) {
+                double gy = baseY + 5.2 + glyph * 5.0;
+                BlockState rune = Blocks.REDSTONE_BLOCK.defaultBlockState();
+                // South-facing glyph: stem with offset upper and lower arms.
+                addCube(level, out, rune, x, gy + 0.65, z + 0.73, 0.14f, 1.45f, 0.16f);
+                addCube(level, out, rune, x + 0.22, gy + 1.18, z + 0.73, 0.72f, 0.14f, 0.16f);
+                addCube(level, out, rune, x - 0.20, gy + 0.12, z + 0.73, 0.62f, 0.14f, 0.16f);
+                // Matching glyphs on the other two faces keep runes visible from the arena centre.
+                addCube(level, out, rune, x, gy + 0.65, z - 0.73, 0.14f, 1.45f, 0.16f);
+                addCube(level, out, rune, x - 0.22, gy + 1.18, z - 0.73, 0.72f, 0.14f, 0.16f);
+                addCube(level, out, rune, x + 0.20, gy + 0.12, z - 0.73, 0.62f, 0.14f, 0.16f);
+                // East and west faces, completing the four-sided rune bands.
+                addCube(level, out, rune, x + 0.73, gy + 0.65, z, 0.16f, 1.45f, 0.14f);
+                addCube(level, out, rune, x + 0.73, gy + 1.18, z + 0.22, 0.16f, 0.14f, 0.72f);
+                addCube(level, out, rune, x + 0.73, gy + 0.12, z - 0.20, 0.16f, 0.14f, 0.62f);
+                addCube(level, out, rune, x - 0.73, gy + 0.65, z, 0.16f, 1.45f, 0.14f);
+                addCube(level, out, rune, x - 0.73, gy + 1.18, z - 0.22, 0.16f, 0.14f, 0.72f);
+                addCube(level, out, rune, x - 0.73, gy + 0.12, z + 0.20, 0.16f, 0.14f, 0.62f);
+            }
         }
 
         // Central spire rises above the arena, with a scarlet crown.
@@ -212,6 +230,87 @@ final class CrimsonDimension {
         }
         addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), cx, baseY + 25.0, cz,
                 1.15f, 1.6f, 1.15f);
+    }
+
+    /** Moving rings, crawling rifts, ash and short electric arcs on the shell/interior. */
+    static void tickEffects(ServerLevel level, Vec3 c, long tick) {
+        if (tick % 4 != 0) return;
+        DustParticleOptions red = scarletDust(1.25f);
+        double drift = tick * 0.018;
+
+        // Two moving energy rings follow the curved dome surface.
+        for (double latitude : new double[]{Math.toRadians(18), Math.toRadians(48)}) {
+            double ringRadius = RADIUS * Math.cos(latitude);
+            double y = c.y + RADIUS * Math.sin(latitude);
+            for (int i = 0; i < 32; i++) {
+                double angle = i * Math.PI * 2.0 / 32.0 + drift * (latitude < 0.5 ? 1.0 : -0.72);
+                double x = c.x + ringRadius * Math.cos(angle);
+                double z = c.z + ringRadius * Math.sin(angle);
+                level.sendParticles(red, x, y, z, 1, 0.06, 0.08, 0.06, 0.002);
+                if (i % 8 == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                        x, y, z, 2, 0.12, 0.12, 0.12, 0.01);
+            }
+        }
+
+        // Crawling red cracks: a bright point travels up each of eight shell meridians.
+        double latitude = Math.toRadians(5 + (tick * 3L % 82));
+        for (int seam = 0; seam < 8; seam++) {
+            double longitude = seam * Math.PI / 4.0 + Math.sin(tick * 0.04 + seam) * 0.035;
+            Vec3 normal = new Vec3(Math.cos(latitude) * Math.cos(longitude),
+                    Math.sin(latitude), Math.cos(latitude) * Math.sin(longitude));
+            Vec3 point = c.add(normal.scale(RADIUS + 0.35));
+            level.sendParticles(red, point.x, point.y, point.z, 3, 0.10, 0.14, 0.10, 0.015);
+        }
+
+        // Scarlet ash and spatial tears in the interior (no purple portal particles).
+        for (int i = 0; i < 18; i++) {
+            double angle = i * 2.399963229728653 + tick * 0.013;
+            double radius = 4.0 + (i % 6) * 6.5;
+            double y = c.y + 3.0 + ((i * 11 + tick / 4) % 37);
+            double x = c.x + Math.cos(angle) * radius;
+            double z = c.z + Math.sin(angle) * radius;
+            level.sendParticles(ParticleTypes.ASH, x, y, z, 1, 0.08, 0.16, 0.08, 0.001);
+            if (i % 3 == 0) {
+                level.sendParticles(red, x, y, z, 3, 0.05, 0.20, 0.05, 0.008);
+                level.sendParticles(ParticleTypes.SMOKE, x, y, z, 1, 0.03, 0.12, 0.03, 0.002);
+                // A narrow jagged tear hangs in the air for a moment, then fades into ash.
+                for (int step = 0; step < 5; step++) {
+                    double tearX = x + Math.sin(step * 1.7 + tick * 0.08) * 0.28;
+                    double tearY = y + step * 0.52;
+                    double tearZ = z + Math.cos(step * 1.3 + tick * 0.06) * 0.18;
+                    level.sendParticles(red, tearX, tearY, tearZ, 1, 0.015, 0.035, 0.015, 0.003);
+                }
+            }
+        }
+
+        // Brief branching electric arcs over the arena, drawn with sparks rather than damaging lightning bolts.
+        for (int arc = 0; arc < 3; arc++) {
+            double a = tick * 0.031 + arc * (Math.PI * 2.0 / 3.0);
+            Vec3 from = c.add(Math.cos(a) * 18.0, 7.0 + arc * 5.0, Math.sin(a) * 18.0);
+            Vec3 to = c.add(Math.cos(a + 1.1) * 28.0, 28.0 - arc * 3.0, Math.sin(a + 1.1) * 28.0);
+            for (int step = 0; step <= 8; step++) {
+                double t = step / 8.0;
+                Vec3 point = from.lerp(to, t).add(0, Math.sin(t * Math.PI * 4 + tick * 0.2) * 0.75, 0);
+                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, point.x, point.y, point.z,
+                        1, 0.12, 0.12, 0.12, 0.01);
+            }
+        }
+    }
+
+    static void collapse(ServerLevel level, Vec3 c) {
+        level.sendParticles(ParticleTypes.FLASH, c.x, c.y + 8.0, c.z, 1, 0, 0, 0, 0);
+        for (int i = 0; i < 96; i++) {
+            double angle = i * Math.PI * 2.0 / 96.0;
+            double radius = RADIUS * (0.25 + 0.75 * ((i % 7) / 6.0));
+            double x = c.x + Math.cos(angle) * radius;
+            double z = c.z + Math.sin(angle) * radius;
+            level.sendParticles(scarletDust(1.5f), x, c.y + 0.4, z, 2, 0.12, 0.18, 0.12, 0.012);
+            level.sendParticles(ParticleTypes.ASH, x, c.y + 1.0, z, 2, 0.18, 0.3, 0.18, 0.006);
+        }
+        for (int y = 42; y >= 0; y -= 3) {
+            level.sendParticles(ParticleTypes.ASH, c.x, c.y + y, c.z,
+                    5, 1.2, 0.6, 1.2, 0.015);
+        }
     }
 
     private static void addCube(ServerLevel level, List<Entity> out, BlockState state,
