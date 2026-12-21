@@ -1,0 +1,12 @@
+{
+ "item.riftlord.rift_helmet": "Маска (Владыка Разломов)",
+ "item.riftlord.rift_chestplate": "Плащ (Владыка Разломов)",
+ "item.riftlord.rift_leggings": "Поножи (Владыка Разломов)",
+ "item.riftlord.rift_boots": "Сапоги (Владыка Разломов)",
+ "key.riftlord.slash": "Разрез",
+ "key.riftlord.double": "Двойной разрез",
+ "key.riftlord.world": "Разрез пространства",
+ "key.riftlord.domain": "Алый предел",
+ "key.categories.riftlord": "Владыка Разломов",
+ "msg.riftlord.cooldown": "Перезарядка: %s с"
+}
