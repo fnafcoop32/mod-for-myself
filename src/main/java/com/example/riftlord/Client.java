@@ -29,15 +29,32 @@ final class Client {
     private static void hud(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui || !Abilities.fullSet(mc.player)) return;
-        int y = g.guiHeight() - 40 - KEYS.length * 11;
+        int y = g.guiHeight() - 2 - KEYS.length * 10;
         for (int i = 0; i < KEYS.length; i++) {
             Component line = Component.empty().append(KEYS[i].getTranslatedKeyMessage())
                     .append(" - ").append(Component.translatable("key.riftlord." + NAMES[i]));
-            g.drawString(mc.font, line, 6, y + i * 11, 0xFFFFB040);
+            g.drawString(mc.font, line, 2, y + i * 10, 0xFFFFB040);
+        }
+    }
+
+    private static final int CHARGE = 30; // 1,5 секунды
+    private static int held;
+
+    private static void charge() {
+        var player = Minecraft.getInstance().player;
+        if (player == null || !KEYS[2].isDown() || !Abilities.fullSet(player)) { held = 0; return; }
+        if (held > CHARGE) return; // чтобы повторить, отпустите кнопку
+        held++;
+        int bars = held * 10 / CHARGE;
+        player.displayClientMessage(Component.literal("|".repeat(bars) + ".".repeat(10 - bars)), true);
+        if (held == CHARGE) {
+            PacketDistributor.sendToServer(new UsePayload(2));
+            held++;
         }
     }
 
     static void init(IEventBus bus) {
+        NeoForge.EVENT_BUS.addListener(SlashFx::render);
         bus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(
                 ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "abilities"), Client::hud));
         bus.addListener((RegisterKeyMappingsEvent e) -> {
@@ -45,7 +62,9 @@ final class Client {
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             for (int i = 0; i < KEYS.length; i++)
-                while (KEYS[i].consumeClick()) PacketDistributor.sendToServer(new UsePayload(i));
+                while (KEYS[i].consumeClick())
+                    if (i != 2) PacketDistributor.sendToServer(new UsePayload(i));
+            charge();
         });
     }
 }

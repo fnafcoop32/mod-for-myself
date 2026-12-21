@@ -2,6 +2,7 @@ package com.example.riftlord;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.*;
@@ -10,7 +11,6 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -32,7 +32,6 @@ public class RiftLord {
             3f, 0.1f));
 
     static final List<DeferredHolder<Item, ArmorItem>> ARMOR = List.of(
-            armor("rift_helmet", ArmorItem.Type.HELMET),
             armor("rift_chestplate", ArmorItem.Type.CHESTPLATE),
             armor("rift_leggings", ArmorItem.Type.LEGGINGS),
             armor("rift_boots", ArmorItem.Type.BOOTS));
@@ -42,17 +41,29 @@ public class RiftLord {
                 new Item.Properties().durability(type.getDurability(37))));
     }
 
+    static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
+
+    static {
+        TABS.register("main", () -> CreativeModeTab.builder()
+                .title(Component.translatable("itemGroup.riftlord"))
+                .icon(() -> new ItemStack(ARMOR.get(0).get()))
+                .displayItems((params, out) -> ARMOR.forEach(a -> out.accept(a.get())))
+                .build());
+    }
+
     public RiftLord(IEventBus bus) {
         MATERIALS.register(bus);
         ITEMS.register(bus);
-        bus.addListener((BuildCreativeModeTabContentsEvent e) -> {
-            if (e.getTabKey() == CreativeModeTabs.COMBAT) ARMOR.forEach(a -> e.accept(a.get()));
+        TABS.register(bus);
+        bus.addListener((RegisterPayloadHandlersEvent e) -> {
+            var net = e.registrar("1");
+            net.playToServer(UsePayload.TYPE, UsePayload.CODEC,
+                    (payload, ctx) -> Abilities.use(ctx.player(), payload.ability()));
+            net.playToClient(FxPayload.TYPE, FxPayload.CODEC, (payload, ctx) -> SlashFx.add(payload));
         });
-        bus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1").playToServer(
-                UsePayload.TYPE, UsePayload.CODEC,
-                (payload, ctx) -> Abilities.use(ctx.player(), payload.ability())));
         NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Abilities.tick(e.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> Abilities.forget(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> Abilities.fly());
         if (FMLEnvironment.dist.isClient()) Client.init(bus);
     }
 }

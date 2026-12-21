@@ -14,6 +14,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import java.util.*;
 
 final class Abilities {
@@ -24,8 +29,8 @@ final class Abilities {
     private record Domain(ResourceKey<Level> dim, Vec3 center, long end) {}
 
     static boolean fullSet(Player p) {
-        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        for (int i = 0; i < 4; i++)
+        EquipmentSlot[] slots = {EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int i = 0; i < slots.length; i++)
             if (!p.getItemBySlot(slots[i]).is(RiftLord.ARMOR.get(i).get())) return false;
         return true;
     }
@@ -43,13 +48,12 @@ final class Abilities {
         ready[id] = now + COOLDOWN[id];
         DamageSource melee = level.damageSources().playerAttack(p);
         switch (id) {
-            case 0 -> slash(level, p, melee, 8, 10f, 0, true);
+            case 0 -> launch(level, p, 20, 3, 1.5, 0, 10f, false, false);
             case 1 -> {
-                slash(level, p, melee, 10, 8f, 1, true);
-                slash(level, p, melee, 10, 8f, -1, true);
+                launch(level, p, 24, 3, 2, 1, 8f, true, false);
+                launch(level, p, 24, 3, 2, -1, 8f, true, false);
             }
-            // магический урон игнорирует броню, разрез проходит сквозь стены
-            case 2 -> slash(level, p, level.damageSources().indirectMagic(p, p), 24, 40f, 0, false);
+            case 2 -> launch(level, p, 64, 4, 5, 0, 40f, true, true);
             case 3 -> DOMAINS.put(p.getUUID(), new Domain(level.dimension(), p.position(), now + 200));
         }
         level.playSound(null, p.blockPosition(),
@@ -57,27 +61,73 @@ final class Abilities {
                 SoundSource.PLAYERS, 1f, id == 2 ? 0.5f : 1f);
     }
 
-    private static void slash(ServerLevel level, Player p, DamageSource src,
-                              double range, float damage, int tilt, boolean stopAtWalls) {
+    private static final List<Flying> FLYING = new ArrayList<>();
+
+    private static final class Flying {
+        ServerLevel level; Player owner; Vec3 start, dir, across;
+        double done, range, speed, width; float damage; boolean breaks, big;
+        final Set<UUID> hit = new HashSet<>();
+    }
+
+    private static void launch(ServerLevel level, Player p, double range, double speed, double width,
+                               int tilt, float damage, boolean breaks, boolean big) {
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
-        if (stopAtWalls) range = p.pick(range, 1f, false).getLocation().distanceTo(eye);
-        Vec3 side = Vec3.directionFromRotation(0, p.getYRot() + 90);
-        Set<LivingEntity> hit = new HashSet<>();
-        for (double d = 1; d <= range; d++) {
-            Vec3 c = eye.add(look.scale(d));
-            hit.addAll(level.getEntitiesOfClass(LivingEntity.class,
-                    new net.minecraft.world.phys.AABB(c, c).inflate(1.2),
-                    e -> e != p && e.isAlive() && !e.isAlliedTo(p)));
+        Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90);
+        Vec3 hand = eye.add(look.scale(0.5)).add(right.scale(0.35)).add(0, -0.35, 0);
+        Vec3 aim = breaks ? eye.add(look.scale(range)) : p.pick(range, 1f, false).getLocation();
+        Flying f = new Flying();
+        f.level = level; f.owner = p; f.start = hand; f.dir = aim.subtract(hand).normalize();
+        f.range = aim.distanceTo(hand); f.speed = speed; f.width = width;
+        f.damage = damage; f.breaks = breaks; f.big = big;
+        Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
+        side = side.lengthSqr() < 1e-4 ? right : side.normalize();
+        double roll = tilt == 0 ? 0.25 : tilt * 0.8;
+        f.across = side.scale(Math.cos(roll)).add(side.cross(f.dir).scale(Math.sin(roll)));
+        FLYING.add(f);
+        p.swing(InteractionHand.MAIN_HAND, true);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
+                new FxPayload(hand, f.dir, (float) f.range, tilt, big));
+    }
+
+    static void fly() {
+        FLYING.removeIf(f -> {
+            if (!f.owner.isAlive() || f.owner.level() != f.level) return true;
+            double next = Math.min(f.range, f.done + f.speed);
+            for (double s = f.done; s <= next; s += 0.5) {
+                double w = f.width * Math.min(1, 0.25 + s / 5);
+                for (double t = -1; t <= 1; t += 0.5 / Math.max(1, w)) {
+                    Vec3 at = f.start.add(f.dir.scale(s - t * t * w * 0.6)).add(f.across.scale(t * w));
+                    // не режем то, что позади руки
+                    if (at.subtract(f.start).dot(f.dir) < 0) continue;
+                    strike(f, at);
+                    if (f.breaks) cut(f, BlockPos.containing(at));
+                }
+            }
+            f.done = next;
+            return next >= f.range;
+        });
+    }
+
+    private static void strike(Flying f, Vec3 at) {
+        for (LivingEntity e : f.level.getEntitiesOfClass(LivingEntity.class,
+                new net.minecraft.world.phys.AABB(at, at).inflate(0.6),
+                e -> e != f.owner && e.isAlive() && !e.isAlliedTo(f.owner))) {
+            if (!f.hit.add(e.getUUID())) continue;
+            e.invulnerableTime = 0;
+            e.hurt(f.big ? f.level.damageSources().indirectMagic(f.owner, f.owner)
+                    : f.level.damageSources().playerAttack(f.owner), f.damage);
+            f.level.sendParticles(ParticleTypes.CRIT, e.getX(), e.getY(0.5), e.getZ(), 12, 0.3, 0.4, 0.3, 0.3);
         }
-        Vec3 mid = eye.add(look.scale(Math.min(3, range)));
-        for (double t = -1.5; t <= 1.5; t += 0.5) {
-            Vec3 at = mid.add(side.scale(t)).add(0, t * tilt * 0.6, 0);
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK, at.x, at.y, at.z, 1, 0, 0, 0, 0);
-        }
-        for (LivingEntity e : hit) {
-            e.invulnerableTime = 0; // чтобы второй разрез тоже наносил урон
-            e.hurt(src, damage);
-        }
+    }
+
+    private static void cut(Flying f, BlockPos pos) {
+        if (!f.level.isLoaded(pos) || !f.owner.mayBuild() || !f.level.mayInteract(f.owner, pos)) return;
+        var state = f.level.getBlockState(pos);
+        float hardness = state.getDestroySpeed(f.level, pos);
+        // бедрок, обсидиан и блоки с содержимым (сундуки и т.п.) остаются целыми
+        if (state.isAir() || hardness < 0 || hardness >= 50 || state.hasBlockEntity()) return;
+        if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(f.level, pos, state, f.owner)).isCanceled()) return;
+        f.level.destroyBlock(pos, false, f.owner);
     }
 
     static void tick(Player p) {

@@ -1,12 +1,12 @@
 {
- "item.riftlord.rift_helmet": "Visage (Rift Lord)",
  "item.riftlord.rift_chestplate": "Coat (Rift Lord)",
  "item.riftlord.rift_leggings": "Greaves (Rift Lord)",
  "item.riftlord.rift_boots": "Boots (Rift Lord)",
  "key.riftlord.slash": "Slash",
  "key.riftlord.double": "Double Slash",
- "key.riftlord.world": "Space Slash",
+ "key.riftlord.world": "Space Slash (hold)",
  "key.riftlord.domain": "Crimson Bounds",
  "key.categories.riftlord": "Rift Lord",
- "msg.riftlord.cooldown": "Cooldown: %s s"
+ "msg.riftlord.cooldown": "Cooldown: %s s",
+ "itemGroup.riftlord": "Rift Lord"
 }
