@@ -51,6 +51,17 @@ jobs:
           PY
           python .github/scripts/repair_riftlord.py
           python .github/scripts/fix_storm_buffer.py
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("src/main/java/com/example/riftlord/Abilities.java")
+          source = p.read_text(encoding="utf-8")
+          old = "private static final int DOMAIN_DURATION_TICKS = 600;  // 30 секунд после активации"
+          new = "private static final int DOMAIN_DURATION_TICKS = 1200; // 60 секунд после активации"
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one 30-second domain duration constant; refusing an unsafe edit.")
+          p.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Crimson domain duration increased from 30 to 60 seconds.")
+          PY
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
