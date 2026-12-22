@@ -10,12 +10,28 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Unpack sources
+        shell: bash
         run: |
-          if [ -f riftlord_src.zip ]; then
-            rm -rf src
-            unzip -q riftlord_src.zip
+          set -euo pipefail
+
+          if [ -f riftlord_source_updated.zip ]; then
+            SOURCE_ARCHIVE="riftlord_source_updated.zip"
+          elif [ -f riftlord_src.zip ]; then
+            SOURCE_ARCHIVE="riftlord_src.zip"
+          else
+            echo "No RiftLord source archive found."
+            exit 1
           fi
+
+          echo "Building from ${SOURCE_ARCHIVE}"
+          rm -rf src
+          unzip -q "${SOURCE_ARCHIVE}"
+
           test -f src/main/java/com/example/riftlord/RiftMonster.java
+          test -f src/main/java/com/example/riftlord/StormClient.java
+          test -f src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          test -f src/main/resources/assets/riftlord/models/item/rift_staff.json
+          grep -q '"elements"' src/main/resources/assets/riftlord/models/item/rift_staff.json
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
