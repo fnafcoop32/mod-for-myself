@@ -1,12 +1,17 @@
 {
- "item.riftlord.rift_chestplate": "Плащ (Владыка Разломов)",
- "item.riftlord.rift_leggings": "Поножи (Владыка Разломов)",
- "item.riftlord.rift_boots": "Сапоги (Владыка Разломов)",
+ "item.riftlord.rift_chestplate": "Кираса Кровавого монарха",
+ "item.riftlord.rift_leggings": "Поножи Кровавого монарха",
+ "item.riftlord.rift_boots": "Сапоги Кровавого монарха",
  "key.riftlord.slash": "Разрез",
  "key.riftlord.double": "Двойной разрез",
  "key.riftlord.world": "Разрез пространства (удерживать)",
  "key.riftlord.domain": "Алый предел",
  "key.categories.riftlord": "Владыка Разломов",
  "msg.riftlord.cooldown": "Перезарядка: %s с",
- "itemGroup.riftlord": "Владыка Разломов"
+ "itemGroup.riftlord": "Rift Lord — Кровавый монарх",
+ "item.riftlord.rift_helmet": "Корона Кровавого монарха",
+ "hud.riftlord.slash": "разрез",
+ "hud.riftlord.double": "двойной",
+ "hud.riftlord.world": "мировой (удерж.)",
+ "hud.riftlord.domain": "территория"
 }

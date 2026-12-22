@@ -21,8 +21,8 @@ import java.util.List;
 
 /**
  * Temporary, non-colliding block-display geometry for Crimson Bounds.
- * These are real rendered block models, not particle approximations, and they
- * never replace or edit blocks in the level.
+ * These are real rendered block models, not particle approximations. Gameplay
+ * terrain clearing and walkable-floor preservation are handled by Abilities.
  */
 final class CrimsonDimension {
     static final double RADIUS = 50.0;
@@ -39,29 +39,11 @@ final class CrimsonDimension {
         return created;
     }
 
-    /** Build the dark floor first; the upper shell is added band-by-band during activation. */
+    /** Add ground-level red fissure accents; the solid collision floor is created when the reveal ends. */
     static void createFloor(ServerLevel level, Vec3 c, List<Entity> out) {
-        final int step = 12;
-        for (int x = -48; x <= 48; x += step) {
-            for (int z = -48; z <= 48; z += step) {
-                double px = x + step / 2.0;
-                double pz = z + step / 2.0;
-                if (px * px + pz * pz > RADIUS * RADIUS) continue;
-                addPanel(level, out, Blocks.BLACKSTONE.defaultBlockState(),
-                        c.add(px, -0.12, pz), step + 0.45f, step + 0.45f, 0.35f,
-                        new Vec3(0, 1, 0));
-            }
-        }
+        // The playable floor is made from real solid blocks by Abilities.
+        // Do not place a non-colliding BlockDisplay sheet at foot level here.
 
-        for (int radius : new int[]{15, 30, 45}) {
-            for (int i = 0; i < 32; i++) {
-                if ((i + radius) % 7 == 0) continue;
-                double angle = i * Math.PI * 2.0 / 32.0;
-                Vec3 position = c.add(Math.cos(angle) * radius, 0.10, Math.sin(angle) * radius);
-                addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
-                        1.9f, 0.18f, 0.16f, new Vec3(0, 1, 0));
-            }
-        }
     }
 
     /** One horizontal band of the black upper hemisphere plus its living scarlet seams. */

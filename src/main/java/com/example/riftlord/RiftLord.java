@@ -34,10 +34,13 @@ public class RiftLord {
             List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
             3f, 0.1f));
 
+    // Keep this order stable: Abilities.fullSet uses chestplate, leggings, boots.
     static final List<DeferredHolder<Item, ArmorItem>> ARMOR = List.of(
             armor("rift_chestplate", ArmorItem.Type.CHESTPLATE),
             armor("rift_leggings", ArmorItem.Type.LEGGINGS),
             armor("rift_boots", ArmorItem.Type.BOOTS));
+    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);
 
     static DeferredHolder<Item, ArmorItem> armor(String name, ArmorItem.Type type) {
         return ITEMS.register(name, () -> new ArmorItem(RIFT, type,
@@ -49,8 +52,11 @@ public class RiftLord {
     static {
         TABS.register("main", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.riftlord"))
-                .icon(() -> new ItemStack(ARMOR.get(0).get()))
-                .displayItems((params, out) -> ARMOR.forEach(a -> out.accept(a.get())))
+                .icon(() -> new ItemStack(HELMET.get()))
+                .displayItems((params, out) -> {
+                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));
+                })
                 .build());
     }
 
@@ -68,11 +74,14 @@ public class RiftLord {
         });
         NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Abilities.tick(e.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> Abilities.forget(e.getEntity()));
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> Abilities.serverTick());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> Abilities.serverTick(e.getServer()));
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel() instanceof ServerLevel level) Abilities.clearLevel(level);
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> Abilities.clearAllDomains());
+        // восстановить блоки, если прошлый запуск закончился вылетом
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
+                e.getServer().getAllLevels().forEach(level -> Journal.of(level).restoreAll(level)));
         if (FMLEnvironment.dist.isClient()) Client.init(bus);
     }
 }

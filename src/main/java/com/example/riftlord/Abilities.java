@@ -16,7 +16,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -50,15 +49,6 @@ final class Abilities {
         }
     }
 
-    private static final class BlockSnapshot {
-        final BlockPos pos;
-        final net.minecraft.world.level.block.state.BlockState state;
-        BlockSnapshot(BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
-            this.pos = pos;
-            this.state = state;
-        }
-    }
-
     private static final class Domain {
         final ServerLevel level;
         final Vec3 center;
@@ -66,14 +56,11 @@ final class Abilities {
         final UUID ownerId;
         final List<Entity> visuals = new ArrayList<>();
         final Set<UUID> contained = new HashSet<>();
-        final List<BlockSnapshot> removedBlocks = new ArrayList<>();
+        final List<Long> changed = new ArrayList<>();
+        int column;
         long lastDamageTick;
         boolean collapsing;
         long collapseStarted;
-        int scanX = -50;
-        int scanZ = -50;
-        int scanHeight;
-        boolean scanComplete;
 
         Domain(ServerLevel level, Vec3 center, long end, Player owner) {
             this.level = level;
@@ -86,6 +73,7 @@ final class Abilities {
     }
 
     static boolean fullSet(Player p) {
+        if (!p.getItemBySlot(EquipmentSlot.HEAD).is(RiftLord.HELMET.get())) return false;
         EquipmentSlot[] slots = {EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         for (int i = 0; i < slots.length; i++)
             if (!p.getItemBySlot(slots[i]).is(RiftLord.ARMOR.get(i).get())) return false;
@@ -122,7 +110,7 @@ final class Abilities {
                 Activation activation = new Activation(level, p.position(), now);
                 ACTIVATIONS.put(p.getUUID(), activation);
                 PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
-                        new DomainFxPayload(p.getId(), 0, p.getX(), p.getY(), p.getZ()));
+                        new DomainFxPayload(p.getId(), 0, p.getX(), p.getY(), p.getZ(), now));
             }
         }
         level.playSound(null, p.blockPosition(),
@@ -162,9 +150,7 @@ final class Abilities {
         int desiredBand = elapsed < 40 ? -1 : Math.min(8, (elapsed - 40) / 5);
         while (activation.lastShellBand < desiredBand) {
             activation.lastShellBand++;
-            CrimsonDimension.createShellBand(activation.level, activation.center,
-                    activation.visuals, activation.lastShellBand);
-            double latitude = Math.toRadians(5.0 + activation.lastShellBand * 10.0);
+                        double latitude = Math.toRadians(5.0 + activation.lastShellBand * 10.0);
             activation.level.sendParticles(CrimsonDimension.scarletDust(2.0f),
                     activation.center.x, activation.center.y + DOMAIN_RADIUS * Math.sin(latitude),
                     activation.center.z, 32, 4.0, 0.6, 4.0, 0.025);
@@ -178,8 +164,7 @@ final class Abilities {
             activation.pillarsCreated = true;
         }
         if (elapsed >= 68 && !activation.rimCreated) {
-            CrimsonDimension.createRim(activation.level, activation.center, activation.visuals);
-            activation.rimCreated = true;
+                        activation.rimCreated = true;
         }
 
         // Four-second hand charge and an expanding ground fracture ring.
@@ -212,9 +197,11 @@ final class Abilities {
                     now + DOMAIN_DURATION_TICKS, p);
             domain.visuals.addAll(activation.visuals);
             activation.visuals.clear();
+            // Clear the arena in one pass as the four-second reveal completes.
+            // The real terrain surface is deliberately retained as the walkable floor.
             DOMAINS.put(p.getUUID(), domain);
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 2,
-                    activation.center.x, activation.center.y, activation.center.z));
+                    activation.center.x, activation.center.y, activation.center.z, activation.level.getGameTime()));
             activation.level.playSound(null, BlockPos.containing(activation.center),
                     SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 1.2f, 0.75f);
             activation.level.sendParticles(ParticleTypes.FLASH, activation.center.x,
@@ -245,7 +232,7 @@ final class Abilities {
         f.damage = damage; f.breaks = breaks; f.big = big;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
-        double roll = tilt == 0 ? 0.25 : tilt * 0.8;
+        double roll = big ? 1.32 : tilt == 0 ? 0.25 : tilt * 0.8;
         f.across = side.scale(Math.cos(roll)).add(side.cross(f.dir).scale(Math.sin(roll)));
         FLYING.add(f);
         p.swing(InteractionHand.MAIN_HAND, true);
@@ -316,7 +303,7 @@ final class Abilities {
             if (activation.level != level || !p.isAlive() || !fullSet(p)) {
                 ACTIVATIONS.remove(p.getUUID());
                 PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
-                        new DomainFxPayload(p.getId(), 1, activation.center.x, activation.center.y, activation.center.z));
+                        new DomainFxPayload(p.getId(), 1, activation.center.x, activation.center.y, activation.center.z, level.getGameTime()));
                 discardVisuals(activation.visuals);
             } else {
                 tickActivation(p, activation, now);
@@ -327,7 +314,7 @@ final class Abilities {
         if (d == null) return;
         if (d.level != level || !p.isAlive() || !fullSet(p)) {
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 3,
-                    d.center.x, d.center.y, d.center.z));
+                    d.center.x, d.center.y, d.center.z, d.level.getGameTime()));
             DOMAINS.remove(p.getUUID());
             clearDomain(d);
             return;
@@ -354,7 +341,7 @@ final class Abilities {
             }
             if (progress >= 1.0) {
                 PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 3,
-                        d.center.x, d.center.y, d.center.z));
+                        d.center.x, d.center.y, d.center.z, level.getGameTime()));
                 DOMAINS.remove(p.getUUID());
                 clearDomain(d);
             }
@@ -363,40 +350,44 @@ final class Abilities {
 
         if (now % 40 == 0) {
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 2,
-                    d.center.x, d.center.y, d.center.z));
+                    d.center.x, d.center.y, d.center.z, now));
         }
-        scanAndHideBlocks(d, p, 1500);
-        CrimsonDimension.tickEffects(level, d.center, now);
+        clearStep(d, p);
+        if (now % 40 == 0) level.playSound(null, BlockPos.containing(d.center),
+                SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 3f, 0.7f);
 
         // Captured entities cannot cross the rim of the hemispherical arena.
-        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
+        if (now % 2 == 0) for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
                 new net.minecraft.world.phys.AABB(d.center.x - DOMAIN_RADIUS - 8,
-                        d.center.y - 2, d.center.z - DOMAIN_RADIUS - 8,
+                        d.center.y - 10, d.center.z - DOMAIN_RADIUS - 8,
                         d.center.x + DOMAIN_RADIUS + 8, d.center.y + DOMAIN_RADIUS + 8,
                         d.center.z + DOMAIN_RADIUS + 8), LivingEntity::isAlive)) {
             boolean captured = d.contained.contains(e.getUUID());
 
-            // The dark floor is visual; keep captured entities above its lower seal.
-            if (captured && e.getY() < d.center.y - 0.25) {
-                e.teleportTo(e.getX(), d.center.y + 0.15, e.getZ());
-                Vec3 velocity = e.getDeltaMovement();
-                if (velocity.y < 0) e.setDeltaMovement(velocity.x, 0.0, velocity.z);
-                e.hurtMarked = true;
-                continue;
-            }
-            if (e.getY() < d.center.y - 0.25) continue;
+            // Keep the walkable terrain as the floor. The wall is measured horizontally
+            // and by the dome roof, so a player walking over a hill is not pushed upward.
+            Vec3 entityPos = e.position();
+            double dx = entityPos.x - d.center.x;
+            double dz = entityPos.z - d.center.z;
+            double dy = entityPos.y - d.center.y;
+            double horizontal = Math.sqrt(dx * dx + dz * dz);
+            if (dy < -8.0) continue;
 
-            double distance = e.position().distanceTo(d.center);
-            if (distance <= DOMAIN_RADIUS) {
+            if (isInsideDomain(d.center, entityPos)) {
                 d.contained.add(e.getUUID());
             } else if (captured) {
-                Vec3 outward = e.position().subtract(d.center).normalize();
-                Vec3 inside = d.center.add(outward.scale(DOMAIN_RADIUS - 0.8));
-                e.teleportTo(inside.x, inside.y, inside.z);
-                Vec3 velocity = e.getDeltaMovement();
-                double outwardSpeed = velocity.dot(outward);
-                if (outwardSpeed > 0) e.setDeltaMovement(velocity.subtract(outward.scale(outwardSpeed)));
-                e.hurtMarked = true;
+                double maxHorizontal = dy <= 0.0 ? DOMAIN_RADIUS
+                        : Math.sqrt(Math.max(0.0, DOMAIN_RADIUS * DOMAIN_RADIUS - dy * dy));
+                double safeRadius = Math.max(0.0, maxHorizontal - 0.8);
+                Vec3 outward = new Vec3(dx, 0.0, dz).normalize();
+                if (dy > DOMAIN_RADIUS - 0.8 || horizontal > safeRadius + 1.0) {
+                    double scale = horizontal > 1.0e-5 ? Math.min(1.0, safeRadius / horizontal) : 1.0;
+                    e.teleportTo(d.center.x + dx * scale, Math.min(e.getY(), d.center.y + DOMAIN_RADIUS - 0.8),
+                            d.center.z + dz * scale);
+                } else if (horizontal > safeRadius - 1.0) {
+                    e.setDeltaMovement(e.getDeltaMovement().scale(0.4).subtract(outward.scale(0.3)));
+                    e.hurtMarked = true;
+                }
             }
         }
 
@@ -406,13 +397,13 @@ final class Abilities {
             d.lastDamageTick = now;
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
                     new net.minecraft.world.phys.AABB(d.center.x - DOMAIN_RADIUS,
-                            d.center.y - 1, d.center.z - DOMAIN_RADIUS,
+                            d.center.y - 8, d.center.z - DOMAIN_RADIUS,
                             d.center.x + DOMAIN_RADIUS, d.center.y + DOMAIN_RADIUS + 1,
                             d.center.z + DOMAIN_RADIUS),
-                    e -> e != p && e.isAlive() && e.getY() >= d.center.y - 0.25
-                            && e.position().distanceTo(d.center) <= DOMAIN_RADIUS)) {
+                    e -> e != p && e.isAlive() && isInsideDomain(d.center, e.position()))) {
                 e.invulnerableTime = 0;
                 e.hurt(level.damageSources().magic(), 4.0f);
+                e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0, true, false));
                 level.sendParticles(CrimsonDimension.scarletDust(1.6f),
                         e.getX(), e.getY(0.5), e.getZ(), 16, 0.32, 0.48, 0.32, 0.035);
                 level.sendParticles(ParticleTypes.SWEEP_ATTACK,
@@ -423,45 +414,63 @@ final class Abilities {
         }
     }
 
-    /** Incrementally removes ordinary blocks inside the upper hemisphere. */
-    private static void scanAndHideBlocks(Domain d, Player owner, int budget) {
-        if (d.scanComplete || !owner.mayBuild()) return;
-        MutableBlockPos cursor = new MutableBlockPos();
-        int centerX = BlockPos.containing(d.center).getX();
-        int centerZ = BlockPos.containing(d.center).getZ();
-        int floorY = BlockPos.containing(d.center).getY() - 1;
+    private static boolean isInsideDomain(Vec3 center, Vec3 position) {
+        double dx = position.x - center.x;
+        double dz = position.z - center.z;
+        double horizontalSq = dx * dx + dz * dz;
+        if (horizontalSq > DOMAIN_RADIUS * DOMAIN_RADIUS) return false;
+        double dy = position.y - center.y;
+        if (dy < -8.0 || dy > DOMAIN_RADIUS) return false;
+        double roof = Math.sqrt(Math.max(0.0, DOMAIN_RADIUS * DOMAIN_RADIUS - horizontalSq));
+        return dy <= roof + 1.0;
+    }
 
-        while (budget > 0 && !d.scanComplete) {
-            int radialSq = d.scanX * d.scanX + d.scanZ * d.scanZ;
-            if (radialSq > DOMAIN_RADIUS * DOMAIN_RADIUS) {
-                advanceScan(d);
-                continue;
-            }
-            int maxHeight = (int) Math.sqrt(DOMAIN_RADIUS * DOMAIN_RADIUS - radialSq);
-            if (d.scanHeight > maxHeight) {
-                advanceScan(d);
-                continue;
-            }
+    // Колонки от центра к краю: очистка идёт волной
+    private static final List<int[]> COLUMNS = new ArrayList<>();
+    static {
+        int r = (int) DOMAIN_RADIUS;
+        for (int x = -r; x <= r; x++)
+            for (int z = -r; z <= r; z++)
+                if (x * x + z * z <= r * r) COLUMNS.add(new int[]{x, z});
+        COLUMNS.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
+    }
 
-            cursor.set(centerX + d.scanX, floorY + d.scanHeight, centerZ + d.scanZ);
-            d.scanHeight++;
-            budget--;
-            if (!d.level.isLoaded(cursor) || !d.level.mayInteract(owner, cursor)) continue;
-
-            var state = d.level.getBlockState(cursor);
-            if (state.isAir() || isProtectedBlock(state) || state.hasBlockEntity()
-                    || !state.getFluidState().isEmpty()) continue;
-            if (state.getDestroySpeed(d.level, cursor) < 0) continue;
-            BlockPos savedPos = cursor.immutable();
-            if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(d.level, savedPos, state, owner)).isCanceled()) continue;
-            // An event listener may have replaced the block while handling the break event.
-            if (d.level.getBlockState(savedPos) != state) continue;
-
-            // Client-only update avoids neighbour physics dropping attached blocks mid-scan.
-            if (d.level.setBlock(savedPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS)) {
-                d.removedBlocks.add(new BlockSnapshot(savedPos, state));
+    private static void clearStep(Domain d, Player owner) {
+        if (!owner.mayBuild()) return;
+        BlockPos center = BlockPos.containing(d.center);
+        int floorY = center.getY() - 1;
+        int checks = 12000, changes = 2500;
+        while (d.column < COLUMNS.size() && checks > 0 && changes > 0) {
+            int[] c = COLUMNS.get(d.column++);
+            int top = (int) Math.sqrt(DOMAIN_RADIUS * DOMAIN_RADIUS - c[0] * c[0] - c[1] * c[1]);
+            for (int dy = 0; dy <= top; dy++) {
+                checks--;
+                BlockPos pos = new BlockPos(center.getX() + c[0], floorY + dy, center.getZ() + c[1]);
+                var to = dy == 0 ? floorBlock(c[0], c[1]) : Blocks.AIR.defaultBlockState();
+                if (replace(d, owner, pos, to, dy == 0)) changes--;
             }
         }
+    }
+
+    private static net.minecraft.world.level.block.state.BlockState floorBlock(int x, int z) {
+        int n = Math.floorMod(x * 734287 ^ z * 912271, 10);
+        return (n < 5 ? Blocks.BLACKSTONE : n < 7 ? Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS
+                : n < 9 ? Blocks.SMOOTH_BASALT : Blocks.RED_NETHER_BRICKS).defaultBlockState();
+    }
+
+    private static boolean replace(Domain d, Player owner, BlockPos pos,
+                                   net.minecraft.world.level.block.state.BlockState to, boolean floor) {
+        if (!d.level.isLoaded(pos) || !d.level.mayInteract(owner, pos)) return false;
+        var state = d.level.getBlockState(pos);
+        if (state == to || (!floor && state.isAir()) || state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
+        if (!state.isAir() && (isProtectedBlock(state) || state.getDestroySpeed(d.level, pos) < 0)) return false;
+        Journal journal = Journal.of(d.level);
+        if (journal.contains(pos)) return false;
+        if (!state.isAir() && NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(d.level, pos, state, owner)).isCanceled()) return false;
+        if (d.level.getBlockState(pos) != state || !d.level.setBlock(pos, to, Block.UPDATE_CLIENTS)) return false;
+        journal.record(pos, state, to);
+        d.changed.add(pos.asLong());
+        return true;
     }
 
     private static boolean isProtectedBlock(net.minecraft.world.level.block.state.BlockState state) {
@@ -482,31 +491,10 @@ final class Abilities {
         return state.isSignalSource() || state.hasAnalogOutputSignal();
     }
 
-    private static void advanceScan(Domain d) {
-        d.scanHeight = 0;
-        d.scanZ++;
-        if (d.scanZ > 50) {
-            d.scanZ = -50;
-            d.scanX++;
-        }
-        if (d.scanX > 50) d.scanComplete = true;
-    }
-
-    private static void restoreBlocks(Domain d) {
-        // Restore only positions that are still air, so player edits made during the
-        // territory are never overwritten. Containers, block entities and fluids were skipped.
-        for (BlockSnapshot snapshot : d.removedBlocks) {
-            if (!d.level.isLoaded(snapshot.pos)) continue;
-            if (d.level.getBlockState(snapshot.pos).isAir()) {
-                d.level.setBlock(snapshot.pos, snapshot.state, Block.UPDATE_CLIENTS);
-            }
-        }
-        d.removedBlocks.clear();
-    }
-
     private static void clearDomain(Domain domain) {
         discardVisuals(domain.visuals);
-        restoreBlocks(domain);
+        Journal.of(domain.level).restoreLater(domain.changed);
+        domain.changed.clear();
     }
 
     static void forget(Player p) {
@@ -515,7 +503,7 @@ final class Abilities {
         Domain domain = DOMAINS.remove(p.getUUID());
         if (domain != null) {
             PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 3,
-                    domain.center.x, domain.center.y, domain.center.z));
+                    domain.center.x, domain.center.y, domain.center.z, domain.level.getGameTime()));
             clearDomain(domain);
         }
     }
@@ -534,6 +522,7 @@ final class Abilities {
             Domain domain = domains.next().getValue();
             if (domain.level == level) {
                 clearDomain(domain);
+                Journal.of(level).restoreAll(level);
                 domains.remove();
             }
         }
@@ -542,12 +531,16 @@ final class Abilities {
     static void clearAllDomains() {
         for (Activation activation : ACTIVATIONS.values()) discardVisuals(activation.visuals);
         ACTIVATIONS.clear();
-        for (Domain domain : DOMAINS.values()) clearDomain(domain);
+        for (Domain domain : DOMAINS.values()) {
+            clearDomain(domain);
+            Journal.of(domain.level).restoreAll(domain.level);
+        }
         DOMAINS.clear();
     }
 
-    static void serverTick() {
+    static void serverTick(net.minecraft.server.MinecraftServer server) {
         fly();
+        for (ServerLevel level : server.getAllLevels()) Journal.of(level).restoreStep(level, 4000);
     }
 
 }
