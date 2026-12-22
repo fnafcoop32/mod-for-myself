@@ -50,6 +50,7 @@ jobs:
           p.write_text(source)
           PY
           python .github/scripts/repair_riftlord.py
+          python .github/scripts/fix_storm_buffer.py
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
@@ -59,6 +60,7 @@ jobs:
           grep -q 'ctx.enqueueWork' src/main/java/com/example/riftlord/RiftLord.java
           grep -q 'leftShardCore.setPos' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
           grep -q 'List.copyOf(ACTIVE)' src/main/java/com/example/riftlord/StormClient.java
+          ! grep -q 'darkFor(buffers)' src/main/java/com/example/riftlord/StormClient.java
           python - <<'PY'
           import json
           from pathlib import Path
