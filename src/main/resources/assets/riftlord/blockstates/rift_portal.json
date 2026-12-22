@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "riftlord:block/rift_portal" }
+  }
+}

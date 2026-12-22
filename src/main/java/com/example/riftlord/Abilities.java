@@ -24,7 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 final class Abilities {
     // Порядок: разрез, двойной, пространственный, территория (в тиках)
-    private static final int[] COOLDOWN = {20, 60, 300, 1200};
+    private static final int[] COOLDOWN = {20, 60, 300, 1200, 0, 12}; // 5-я способность — цепная резня
     private static final Map<UUID, long[]> READY = new HashMap<>();
     private static final Map<UUID, Domain> DOMAINS = new HashMap<>();
     private static final Map<UUID, Activation> ACTIVATIONS = new HashMap<>();
@@ -61,6 +61,7 @@ final class Abilities {
         final List<Entity> visuals = new ArrayList<>();
         final Set<UUID> contained = new HashSet<>();
         final List<Long> changed = new ArrayList<>();
+        final Set<Long> floorPositions = new HashSet<>();
         int column;
         long lastDamageTick;
         boolean collapsing;
@@ -86,6 +87,26 @@ final class Abilities {
 
     static void init() {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) -> miniSlash(e));
+        // Пол арены принадлежит территории: игроки не могут разрушать его вручную.
+        NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent e) -> {
+            long key = e.getPos().asLong();
+            for (Domain domain : DOMAINS.values()) {
+                if (domain.level == e.getLevel() && domain.floorPositions.contains(key)) {
+                    e.setCanceled(true);
+                    return;
+                }
+            }
+        });
+        // Не даём взрывам удалять созданный территорией пол.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) -> {
+            e.getAffectedBlocks().removeIf(pos -> {
+                long key = pos.asLong();
+                for (Domain domain : DOMAINS.values()) {
+                    if (domain.level == e.getLevel() && domain.floorPositions.contains(key)) return true;
+                }
+                return false;
+            });
+        });
     }
 
     /** Распространяем анимацию на всех игроков, которые видят владельца способности. */
@@ -137,18 +158,16 @@ final class Abilities {
         switch (id) {
             case 0 -> {
                 // Каждый обычный разрез получает свой случайный наклон и небольшое смещение.
-                int angle = ThreadLocalRandom.current().nextInt(-4, 5);
+                int angle = ThreadLocalRandom.current().nextInt(-24, 25);
                 launch(level, p, 22, 3.4, 3.1, angle, 12f, true, false);
             }
             case 1 -> {
-                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(-4, 2), 10f, true, false);
-                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(1, 5), 10f, true, false);
+                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(-25, -4), 10f, true, false);
+                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(5, 26), 10f, true, false);
             }
             case 2 -> {
-                // Пространственный разрез: усиленная широкая волна и три последовательных разлома.
-                launch(level, p, 160, 7.5, 9.0, -2, 100f, true, true, 0);
-                launch(level, p, 154, 7.8, 8.0, 1, 100f, true, true, 5);
-                launch(level, p, 148, 8.1, 7.0, 3, 100f, true, true, 10);
+                // Удерживаемый пространственный разрез: один мощный проход, разрушение по реальной траектории.
+                launch(level, p, 160, 7.5, 9.0, ThreadLocalRandom.current().nextInt(-2, 3), 100f, true, true, 0);
             }
             case 3 -> {
                 Activation old = ACTIVATIONS.remove(p.getUUID());
@@ -157,6 +176,16 @@ final class Abilities {
                 ACTIVATIONS.put(p.getUUID(), activation);
                 PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
                         new DomainFxPayload(p.getId(), 0, p.getX(), p.getY(), p.getZ(), now));
+            }
+            case 5 -> {
+                // Отдельная цепная резня: серия небольших разрезов с короткими интервалами.
+                for (int i = 0; i < 7; i++) {
+                    int tilt = ThreadLocalRandom.current().nextInt(-22, 23);
+                    launch(level, p, 19 + ThreadLocalRandom.current().nextDouble(-2, 2),
+                            5.2, 0.95 + ThreadLocalRandom.current().nextDouble(0.0, 0.45),
+                            tilt, 3.5f, false, false, i * 2);
+                }
+                playPose(p, 1);
             }
         }
         level.playSound(null, p.blockPosition(),
@@ -280,16 +309,16 @@ final class Abilities {
         double heightJitter = big ? 0.0 : ThreadLocalRandom.current().nextDouble(-0.28, 0.29);
         Vec3 hand = eye.add(look.scale(0.5)).add(right.scale(0.35 + sideJitter))
                 .add(0, -0.35 + heightJitter, 0);
-        Vec3 shotLook = big && tilt != 0
-                ? look.yRot((float) Math.toRadians(tilt * 1.8)).normalize() : look;
-        Vec3 aim = breaks ? eye.add(shotLook.scale(range)) : p.pick(range, 1f, false).getLocation();
+        Vec3 shotLook = tilt != 0
+                ? look.yRot((float) Math.toRadians(tilt * (big ? 1.8 : 1.0))).normalize() : look;
+        Vec3 aim = (breaks || tilt != 0) ? eye.add(shotLook.scale(range)) : p.pick(range, 1f, false).getLocation();
         Flying f = new Flying();
         f.level = level; f.owner = p; f.start = hand; f.dir = aim.subtract(hand).normalize();
         f.range = aim.distanceTo(hand); f.speed = speed; f.width = width;
         f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
-        double roll = big ? 1.32 : tilt == 0 ? 0.25 : tilt * 0.8;
+        double roll = big ? 1.32 : tilt == 0 ? 0.25 : tilt * 0.32;
         f.across = side.scale(Math.cos(roll)).add(side.cross(f.dir).scale(Math.sin(roll)));
         FLYING.add(f);
         p.swing(InteractionHand.MAIN_HAND, true);
@@ -310,10 +339,11 @@ final class Abilities {
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.breaks) {
+                        // Режем блоки вдоль той же наклонённой плоскости, по которой идёт видимая дуга.
                         cut(f, BlockPos.containing(at));
                         if (f.big) {
-                            cut(f, BlockPos.containing(at.add(0, 1, 0)));
-                            cut(f, BlockPos.containing(at.add(0, -1, 0)));
+                            cut(f, BlockPos.containing(at.add(f.across.scale(0.55))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(0.55))));
                         }
                     }
                     if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
@@ -437,6 +467,11 @@ final class Abilities {
             double horizontal = Math.sqrt(dx * dx + dz * dz);
             if (dy < -8.0) continue;
 
+            // Наблюдатели могут свободно вылететь за пределы арены; граница их не удерживает.
+            if (e instanceof Player spectator && spectator.isSpectator()) {
+                d.contained.remove(e.getUUID());
+                continue;
+            }
             if (isInsideDomain(d.center, entityPos)) {
                 d.contained.add(e.getUUID());
             } else if (captured) {
@@ -511,7 +546,10 @@ final class Abilities {
                 checks--;
                 BlockPos pos = new BlockPos(center.getX() + c[0], floorY + dy, center.getZ() + c[1]);
                 var to = dy == 0 ? floorBlock(c[0], c[1]) : Blocks.AIR.defaultBlockState();
-                if (replace(d, owner, pos, to, dy == 0)) changes--;
+                boolean changed = replace(d, owner, pos, to, dy == 0);
+                if (changed) changes--;
+                if (dy == 0 && d.level.getBlockState(pos).is(to.getBlock()))
+                    d.floorPositions.add(pos.asLong());
             }
         }
     }

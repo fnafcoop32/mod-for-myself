@@ -369,13 +369,13 @@ final class Client {
     private static final KeyMapping[] KEYS = {
             key("slash", InputConstants.KEY_R), key("double", InputConstants.KEY_G),
             key("world", InputConstants.KEY_V), key("domain", InputConstants.KEY_B),
-            key("phase", InputConstants.KEY_H)};
+            key("phase", InputConstants.KEY_H), key("chain", InputConstants.KEY_J)};
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.riftlord." + name, code, "key.categories.riftlord");
     }
 
-    private static final String[] NAMES = {"slash", "double", "world", "domain", "phase"};
+    private static final String[] NAMES = {"slash", "double", "world", "domain", "phase", "chain"};
 
     // Компактный список способностей в левом нижнем углу (мелкий шрифт, короткие названия)
     private static final float HUD_SCALE = 0.55f;
