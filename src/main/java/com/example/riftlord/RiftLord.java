@@ -69,6 +69,7 @@ public class RiftLord {
             net.playToServer(UsePayload.TYPE, UsePayload.CODEC,
                     (payload, ctx) -> Abilities.use(ctx.player(), payload.ability()));
             net.playToClient(FxPayload.TYPE, FxPayload.CODEC, (payload, ctx) -> SlashFx.add(payload));
+            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));
             net.playToClient(DomainFxPayload.TYPE, DomainFxPayload.CODEC,
                     (payload, ctx) -> Client.domainFx(payload));
         });
@@ -82,6 +83,7 @@ public class RiftLord {
         // восстановить блоки, если прошлый запуск закончился вылетом
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
                 e.getServer().getAllLevels().forEach(level -> Journal.of(level).restoreAll(level)));
+        Phase.init();
         if (FMLEnvironment.dist.isClient()) Client.init(bus);
     }
 }

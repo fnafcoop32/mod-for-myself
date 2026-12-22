@@ -228,13 +228,14 @@ final class Client {
 
     private static final KeyMapping[] KEYS = {
             key("slash", InputConstants.KEY_R), key("double", InputConstants.KEY_G),
-            key("world", InputConstants.KEY_V), key("domain", InputConstants.KEY_B)};
+            key("world", InputConstants.KEY_V), key("domain", InputConstants.KEY_B),
+            key("phase", InputConstants.KEY_H)};
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.riftlord." + name, code, "key.categories.riftlord");
     }
 
-    private static final String[] NAMES = {"slash", "double", "world", "domain"};
+    private static final String[] NAMES = {"slash", "double", "world", "domain", "phase"};
 
     // Компактный список способностей в левом нижнем углу (мелкий шрифт, короткие названия)
     private static final float HUD_SCALE = 0.55f;
@@ -322,6 +323,7 @@ final class Client {
     }
 
     static void init(IEventBus bus) {
+        PhaseClient.init();
         bus.addListener(Client::addBloodMonarchLayer);
         NeoForge.EVENT_BUS.addListener(SlashFx::render);
         NeoForge.EVENT_BUS.addListener(Client::animateCamera);

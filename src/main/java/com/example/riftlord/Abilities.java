@@ -81,6 +81,8 @@ final class Abilities {
     }
 
     static void use(Player p, int id) {
+        if (id == 4) { Phase.use(p); return; }
+        if (Phase.active(p)) return;
         if (id < 0 || id >= COOLDOWN.length || !p.isAlive() || p.isSpectator()) return;
         if (!(p.level() instanceof ServerLevel level) || !fullSet(p)) return;
         long now = level.getGameTime();
