@@ -140,7 +140,7 @@ final class Client {
         AbilityAnimation localAnimation = mc.player == null ? null : ABILITY_ANIMATIONS.get(mc.player.getId());
         if (localAnimation != null && phaseTick >= 0 && phaseTick < 15
                 && (localAnimation.animation() == 5 || localAnimation.animation() == 6)) {
-            float amount = Math.sin(Math.PI * phaseTick / 15.0f);
+            float amount = (float) Math.sin(Math.PI * phaseTick / 15.0f);
             event.setFOV(event.getFOV() * (1.0 - 0.035 * amount));
         }
         float tick = animationTickForLocalPlayer(event.getPartialTick());
