@@ -1,12 +1,15 @@
 package com.example.riftlord;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -478,8 +481,10 @@ final class RiftArenaManager {
         run.chestPos = pos;
         run.arena.setBlock(pos, Blocks.TRAPPED_CHEST.defaultBlockState(), 3);
         if (run.arena.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
-            chest.setCustomName(Component.translatable("container.riftlord.crimson_cache"));
-            Random random = run.arena.getRandom();
+            chest.setComponents(DataComponentMap.builder()
+                    .set(DataComponents.CUSTOM_NAME, Component.translatable("container.riftlord.crimson_cache"))
+                    .build());
+            RandomSource random = run.arena.getRandom();
             if (random.nextFloat() < 0.55f) chest.setItem(13, new ItemStack(RiftLord.CRIMSON_SHARD.get()));
             if (random.nextFloat() < 0.60f) chest.setItem(11, new ItemStack(RiftLord.RUBY.get(), 1 + random.nextInt(3)));
             if (random.nextFloat() < 0.22f) chest.setItem(15, new ItemStack(RiftLord.CRIMSON_SHARD.get()));
