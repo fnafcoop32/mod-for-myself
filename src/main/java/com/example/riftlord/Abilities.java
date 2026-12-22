@@ -20,6 +20,7 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 final class Abilities {
     // Порядок: разрез, двойной, пространственный, территория (в тиках)
@@ -134,12 +135,21 @@ final class Abilities {
         else if (id == 1) playPose(p, 2);
         else if (id == 2) playPose(p, 3);
         switch (id) {
-            case 0 -> launch(level, p, 20, 3, 2.6, 0, 10f, true, false);
-            case 1 -> {
-                launch(level, p, 24, 3, 3.2, 1, 8f, true, false);
-                launch(level, p, 24, 3, 3.2, -1, 8f, true, false);
+            case 0 -> {
+                // Каждый обычный разрез получает свой случайный наклон и небольшое смещение.
+                int angle = ThreadLocalRandom.current().nextInt(-4, 5);
+                launch(level, p, 22, 3.4, 3.1, angle, 12f, true, false);
             }
-            case 2 -> launch(level, p, 128, 6, 14, 0, 40f, true, true);
+            case 1 -> {
+                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(-4, 2), 10f, true, false);
+                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(1, 5), 10f, true, false);
+            }
+            case 2 -> {
+                // Пространственный разрез: усиленная широкая волна и три последовательных разлома.
+                launch(level, p, 160, 7.5, 9.0, -2, 100f, true, true, 0);
+                launch(level, p, 154, 7.8, 8.0, 1, 100f, true, true, 5);
+                launch(level, p, 148, 8.1, 7.0, 3, 100f, true, true, 10);
+            }
             case 3 -> {
                 Activation old = ACTIVATIONS.remove(p.getUUID());
                 if (old != null) discardVisuals(old.visuals);
@@ -253,19 +263,30 @@ final class Abilities {
     private static final class Flying {
         ServerLevel level; Player owner; Vec3 start, dir, across;
         double done, range, speed, width; float damage; boolean breaks, big;
+        long startTick;
         final Set<UUID> hit = new HashSet<>();
     }
 
     private static void launch(ServerLevel level, Player p, double range, double speed, double width,
                                int tilt, float damage, boolean breaks, boolean big) {
+        launch(level, p, range, speed, width, tilt, damage, breaks, big, 0);
+    }
+
+    private static void launch(ServerLevel level, Player p, double range, double speed, double width,
+                               int tilt, float damage, boolean breaks, boolean big, int delay) {
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
         Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90);
-        Vec3 hand = eye.add(look.scale(0.5)).add(right.scale(0.35)).add(0, -0.35, 0);
-        Vec3 aim = breaks ? eye.add(look.scale(range)) : p.pick(range, 1f, false).getLocation();
+        double sideJitter = big ? 0.0 : ThreadLocalRandom.current().nextDouble(-0.42, 0.43);
+        double heightJitter = big ? 0.0 : ThreadLocalRandom.current().nextDouble(-0.28, 0.29);
+        Vec3 hand = eye.add(look.scale(0.5)).add(right.scale(0.35 + sideJitter))
+                .add(0, -0.35 + heightJitter, 0);
+        Vec3 shotLook = big && tilt != 0
+                ? look.yRot((float) Math.toRadians(tilt * 1.8)).normalize() : look;
+        Vec3 aim = breaks ? eye.add(shotLook.scale(range)) : p.pick(range, 1f, false).getLocation();
         Flying f = new Flying();
         f.level = level; f.owner = p; f.start = hand; f.dir = aim.subtract(hand).normalize();
         f.range = aim.distanceTo(hand); f.speed = speed; f.width = width;
-        f.damage = damage; f.breaks = breaks; f.big = big;
+        f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
         double roll = big ? 1.32 : tilt == 0 ? 0.25 : tilt * 0.8;
@@ -279,6 +300,7 @@ final class Abilities {
     static void fly() {
         FLYING.removeIf(f -> {
             if (!f.owner.isAlive() || f.owner.level() != f.level) return true;
+            if (f.level.getGameTime() < f.startTick) return false;
             double next = Math.min(f.range, f.done + f.speed);
             for (double s = f.done; s <= next; s += 0.5) {
                 double w = f.width * Math.min(1, 0.25 + s / 5);
@@ -287,7 +309,13 @@ final class Abilities {
                     // не режем то, что позади руки
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
-                    if (f.breaks) cut(f, BlockPos.containing(at));
+                    if (f.breaks) {
+                        cut(f, BlockPos.containing(at));
+                        if (f.big) {
+                            cut(f, BlockPos.containing(at.add(0, 1, 0)));
+                            cut(f, BlockPos.containing(at.add(0, -1, 0)));
+                        }
+                    }
                     if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
                         f.level.sendParticles(CrimsonDimension.scarletDust(1.3f), at.x, at.y, at.z, 4, 0.18, 0.18, 0.18, 0.012);
                     } else if (!f.big && ((int) (s * 2)) % 6 == 0 && Math.abs(t) < 0.7) {

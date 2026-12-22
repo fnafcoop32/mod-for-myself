@@ -52,22 +52,22 @@ final class SlashFx {
             Vec3 side = f.cross(new Vec3(0, 1, 0));
             side = side.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : side.normalize();
             Vec3 up = side.cross(f);
-            double roll = fx.tilt() == 0 ? 0.25 : fx.tilt() * 0.8;
+            double roll = fx.tilt() == 0 ? 0.25 : fx.tilt() * 0.32;
             Vec3 across = side.scale(Math.cos(roll)).add(up.scale(Math.sin(roll)));
             Vec3 center = fx.start().add(f.scale(dist));
 
-            if (!fx.big() && fx.tilt() == 0) {
-                // Default Slash: широкая раскрывающаяся дуга, увеличенная для вида от первого лица.
+            if (!fx.big()) {
+                // Обычный разрез меняет наклон и точку выхода; каждый удар выглядит непредсказуемо.
                 double progress = Math.min(1.0, dist / 8.0);
                 double ease = progress * progress * (3.0 - 2.0 * progress);
                 double pulse = 0.96 + 0.04 * Math.sin(age * 1.35);
-                double w = (2.8 + 2.0 * ease) * pulse;
+                double w = (2.8 + 2.0 * ease) * pulse * (0.88 + Math.abs(fx.tilt()) * 0.045);
                 arc(vc, m, center, across, f, w * 1.13, 1.25, 100, 4, 15, alpha / 3);
                 arc(vc, m, center, across, f, w, 0.82, 205, 8, 28, alpha * 3 / 4);
                 arc(vc, m, center, across, f, w * 0.91, 0.32, 255, 48, 34, alpha);
                 arc(vc, m, center, across, f, w * 0.76, 0.12, 255, 210, 185, alpha * 4 / 5);
             } else {
-                // Double Slash: две увеличенные дуги с разными наклонами.
+                // Усиленная/двойная дуга с индивидуальным случайным наклоном.
                 double w = 3.6 * Math.min(1, 0.35 + dist / 6);
                 arc(vc, m, center, across, f, w * 1.12, 1.0, 95, 0, 15, alpha / 3);
                 arc(vc, m, center, across, f, w, 0.55, 235, 18, 30, alpha * 3 / 4);
