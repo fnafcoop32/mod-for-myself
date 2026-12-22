@@ -2,6 +2,7 @@ name: build
 on: [push, workflow_dispatch]
 jobs:
   jar:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -124,3 +125,38 @@ jobs:
         with:
           name: riftlord-jar
           path: mdk/build/libs/*.jar
+
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare generated source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check Pillow
+          test -f riftlord_src.zip
+          rm -rf src
+          unzip -q riftlord_src.zip
+          python - <<'PY'
+          import base64, gzip, pathlib
+          parts = [pathlib.Path(f".github/scripts/apply-part{i}.b64").read_text().strip() for i in range(1, 5)]
+          patch_source = gzip.decompress(base64.b64decode("".join(parts)))
+          pathlib.Path(".github/scripts/apply_riftlord.py").write_bytes(patch_source)
+          encoded = pathlib.Path(".github/scripts/finalize_riftlord.py.gz.b64").read_text().strip()
+          finalize_source = gzip.decompress(base64.b64decode(encoded))
+          pathlib.Path(".github/scripts/finalize_riftlord.py").write_bytes(finalize_source)
+          PY
+          python .github/scripts/apply_riftlord.py
+          python .github/scripts/finalize_riftlord.py
+          python .github/scripts/repair_riftlord.py
+          python .github/scripts/fix_storm_buffer.py
+          python - <<'PY'
+          from pathlib import Path
+          for name in ("RiftStaff.java", "StormClient.java", "StormFxPayload.java"):
+              path = Path("src/main/java/com/example/riftlord") / name
+              lines = path.read_text(encoding="utf-8").splitlines()
+              print(f"=== FULL {name} ({len(lines)} lines) ===")
+              for i, line in enumerate(lines, 1):
+                  print(f"{i}: {line}")
+          PY
