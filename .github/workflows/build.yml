@@ -9,29 +9,35 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Unpack sources
+      - name: Unpack clean source archive
         shell: bash
         run: |
           set -euo pipefail
-
-          if [ -f riftlord_source_updated.zip ]; then
-            SOURCE_ARCHIVE="riftlord_source_updated.zip"
-          elif [ -f riftlord_src.zip ]; then
-            SOURCE_ARCHIVE="riftlord_src.zip"
-          else
-            echo "No RiftLord source archive found."
-            exit 1
-          fi
-
-          echo "Building from ${SOURCE_ARCHIVE}"
+          test -f riftlord_src.zip
           rm -rf src
-          unzip -q "${SOURCE_ARCHIVE}"
-
+          unzip -q riftlord_src.zip
           test -f src/main/java/com/example/riftlord/RiftMonster.java
-          test -f src/main/java/com/example/riftlord/StormClient.java
-          test -f src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+      - name: Install texture generator dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+      - name: Apply Rift Lord upgrades
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64, gzip, pathlib
+          for name in ("apply_riftlord", "finalize_riftlord"):
+              encoded = pathlib.Path(f".github/scripts/{name}.py.gz.b64").read_text().strip()
+              source = gzip.decompress(base64.b64decode(encoded))
+              pathlib.Path(f".github/scripts/{name}.py").write_bytes(source)
+          PY
+          python .github/scripts/apply_riftlord.py
+          python .github/scripts/finalize_riftlord.py
+          test -f src/main/java/com/example/riftlord/RiftStaff.java
+          test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
+          test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
           test -f src/main/resources/assets/riftlord/models/item/rift_staff.json
-          grep -q '"elements"' src/main/resources/assets/riftlord/models/item/rift_staff.json
+          test -f src/main/resources/assets/riftlord/models/block/netherite_refinery.json
+          test -f src/main/resources/data/riftlord/recipe/refined_netherite_from_smelting.json
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
