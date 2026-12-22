@@ -49,12 +49,23 @@ jobs:
           assert "public MapCodec<RiftRefineryBlock> codec()" not in source
           p.write_text(source)
           PY
+          python .github/scripts/repair_riftlord.py
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
           test -f src/main/resources/assets/riftlord/models/item/rift_staff.json
           test -f src/main/resources/assets/riftlord/models/block/netherite_refinery.json
           test -f src/main/resources/data/riftlord/recipe/refined_netherite_from_smelting.json
+          grep -q 'ctx.enqueueWork' src/main/java/com/example/riftlord/RiftLord.java
+          grep -q 'leftShardCore.setPos' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          grep -q 'List.copyOf(ACTIVE)' src/main/java/com/example/riftlord/StormClient.java
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
+          assert model["display"]["thirdperson_righthand"]["rotation"] == [-90, 0, 0]
+          assert len(model["elements"]) >= 12
+          PY
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
