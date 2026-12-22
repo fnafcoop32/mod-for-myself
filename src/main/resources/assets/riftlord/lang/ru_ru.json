@@ -46,5 +46,7 @@
   "entity.riftlord.rift_executioner": "Палач Разлома",
   "message.riftlord.dangerous_rift_appeared": "Вдали раскрылся Искажённый разлом!",
   "message.riftlord.executioner_rift": "Пространство разрывается... Из разлома выходит Палач!",
-  "message.riftlord.dangerous_cache_unlocked": "Искажённый разлом очищен. Алый сундук теперь открыт!"
+  "message.riftlord.dangerous_cache_unlocked": "Искажённый разлом очищен. Алый сундук теперь открыт!",
+  "item.riftlord.rift_mage_spawn_egg": "Яйцо призыва: Чародей Изнанки",
+  "item.riftlord.rift_executioner_spawn_egg": "Яйцо призыва: Палач Разлома"
 }

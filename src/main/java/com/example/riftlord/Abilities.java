@@ -157,17 +157,17 @@ final class Abilities {
         else if (id == 2) playPose(p, 3);
         switch (id) {
             case 0 -> {
-                // Каждый обычный разрез получает свой случайный наклон и небольшое смещение.
-                int angle = ThreadLocalRandom.current().nextInt(-24, 25);
-                launch(level, p, 22, 3.4, 3.1, angle, 12f, true, false);
+                // Обычный разрез строго в прицел (без рандомного наклона).
+                launch(level, p, 22, 3.6, 2.4, 0, 12f, true, false);
             }
             case 1 -> {
-                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(-25, -4), 10f, true, false);
-                launch(level, p, 26, 3.5, 3.5, ThreadLocalRandom.current().nextInt(5, 26), 10f, true, false);
+                // Двойной разрез: два параллельных луча чуть в стороны от прицела.
+                launch(level, p, 26, 3.6, 2.8, -10, 10f, true, false);
+                launch(level, p, 26, 3.6, 2.8, 10, 10f, true, false);
             }
             case 2 -> {
-                // Удерживаемый пространственный разрез: один мощный проход, разрушение по реальной траектории.
-                launch(level, p, 160, 7.5, 9.0, ThreadLocalRandom.current().nextInt(-2, 3), 100f, true, true, 0);
+                // Мировой разрез: мощный луч строго в прицел, больше разрушения вверх/вниз.
+                launch(level, p, 160, 8.0, 12.0, 0, 100f, true, true, 0);
             }
             case 3 -> {
                 Activation old = ACTIVATIONS.remove(p.getUUID());
@@ -303,23 +303,21 @@ final class Abilities {
 
     private static void launch(ServerLevel level, Player p, double range, double speed, double width,
                                int tilt, float damage, boolean breaks, boolean big, int delay) {
-        Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
-        Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90);
-        double sideJitter = big ? 0.0 : ThreadLocalRandom.current().nextDouble(-0.42, 0.43);
-        double heightJitter = big ? 0.0 : ThreadLocalRandom.current().nextDouble(-0.28, 0.29);
-        Vec3 hand = eye.add(look.scale(0.5)).add(right.scale(0.35 + sideJitter))
-                .add(0, -0.35 + heightJitter, 0);
+        Vec3 eye = p.getEyePosition(), look = p.getLookAngle().normalize();
+        Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90).normalize();
+        // Без случайного разброса: луч идёт от глаза строго по прицелу (tilt только для двойного).
         Vec3 shotLook = tilt != 0
-                ? look.yRot((float) Math.toRadians(tilt * (big ? 1.8 : 1.0))).normalize() : look;
-        Vec3 aim = (breaks || tilt != 0) ? eye.add(shotLook.scale(range)) : p.pick(range, 1f, false).getLocation();
+                ? look.yRot((float) Math.toRadians(tilt)).normalize() : look;
+        Vec3 hand = eye.add(shotLook.scale(0.55)).add(right.scale(tilt == 0 ? 0.0 : Math.signum(tilt) * 0.25));
+        Vec3 aim = eye.add(shotLook.scale(range));
         Flying f = new Flying();
         f.level = level; f.owner = p; f.start = hand; f.dir = aim.subtract(hand).normalize();
-        f.range = aim.distanceTo(hand); f.speed = speed; f.width = width;
+        f.range = range; f.speed = speed; f.width = width;
         f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
-        double roll = big ? 0.0 : tilt == 0 ? 0.25 : tilt * 0.32;
-        f.across = side.scale(Math.cos(roll)).add(side.cross(f.dir).scale(Math.sin(roll)));
+        // across — горизонтальная ось «лезвия»; для big добавим вертикальный размах в fly()
+        f.across = side;
         FLYING.add(f);
         p.swing(InteractionHand.MAIN_HAND, true);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
@@ -339,11 +337,27 @@ final class Abilities {
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.breaks) {
-                        // Режем блоки вдоль той же горизонтальной плоскости, по которой идёт Мировой разрез.
+                        // Режем блоки вдоль траектории. Для мирового разреза — шире и выше/ниже.
                         cut(f, BlockPos.containing(at));
                         if (f.big) {
-                            cut(f, BlockPos.containing(at.add(f.across.scale(0.55))));
-                            cut(f, BlockPos.containing(at.subtract(f.across.scale(0.55))));
+                            // горизонтальный размах
+                            cut(f, BlockPos.containing(at.add(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.add(f.across.scale(1.3))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(1.3))));
+                            // вверх и вниз (масштабнее)
+                            for (int dy = 1; dy <= 3; dy++) {
+                                cut(f, BlockPos.containing(at.add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, -dy, 0)));
+                            }
+                        } else {
+                            // обычный слэш — чуть выше/ниже для ощущения толщины лезвия
+                            cut(f, BlockPos.containing(at.add(0, 1, 0)));
+                            cut(f, BlockPos.containing(at.add(0, -1, 0)));
                         }
                     }
                     if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {

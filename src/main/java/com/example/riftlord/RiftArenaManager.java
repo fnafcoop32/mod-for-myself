@@ -123,6 +123,23 @@ final class RiftArenaManager {
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent event) -> resetState());
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> resetState());
+        // Стражи арены не должны атаковать друг друга — только игроков.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) -> {
+            if (!(event.getEntity() instanceof Mob mob)) return;
+            if (!mob.getTags().contains("riftlord_rift_guardian")) return;
+            var about = event.getNewAboutToBeSetTarget();
+            if (about != null && !(about instanceof Player)) {
+                event.setNewAboutToBeSetTarget(null);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) -> {
+            if (!(event.getEntity() instanceof Mob victim)) return;
+            if (!victim.getTags().contains("riftlord_rift_guardian")) return;
+            var src = event.getSource().getEntity();
+            if (src instanceof Mob attacker && attacker.getTags().contains("riftlord_rift_guardian")) {
+                event.setCanceled(true);
+            }
+        });
     }
 
     private static void resetState() {
@@ -371,6 +388,8 @@ final class RiftArenaManager {
 
     private static BlockPos buildArena(ServerLevel level, BlockPos center, boolean dangerous) {
         int radius = dangerous ? 43 : ARENA_RADIUS;
+        // Варианты декора: 0 — классика, 1 — рунический круг, 2 — обсидиановый двор
+        int variant = Math.floorMod(center.getX() * 31 + center.getZ() * 17 + (dangerous ? 7 : 0), 3);
         int clearRadius = 94;
         net.minecraft.world.phys.AABB cell = new net.minecraft.world.phys.AABB(
                 center.getX() - clearRadius, center.getY() - 3, center.getZ() - clearRadius,
@@ -378,7 +397,7 @@ final class RiftArenaManager {
         for (Mob mob : level.getEntitiesOfClass(Mob.class, cell, mob -> true)) mob.discard();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, cell, item -> true)) item.discard();
 
-        // The combat platform grows from 37x37 to a broad 65x65 circular arena.
+        // Сплошной круглый пол без дыр + небольшой подслой, чтобы не было «висящих» краёв.
         for (int dx = -radius - 1; dx <= radius + 1; dx++) {
             for (int dz = -radius - 1; dz <= radius + 1; dz++) {
                 for (int y = center.getY(); y <= center.getY() + 23; y++) {
@@ -391,19 +410,28 @@ final class RiftArenaManager {
                 if (ringRadius >= radius - 1) {
                     floor = ((dx + dz) & 1) == 0
                             ? RiftLord.RIFT_BRICK.get().defaultBlockState()
-                            : Blocks.CRYING_OBSIDIAN.defaultBlockState();
+                            : (variant == 2 ? Blocks.OBSIDIAN.defaultBlockState() : Blocks.CRYING_OBSIDIAN.defaultBlockState());
                 } else if (ringRadius == radius - 5 || ringRadius == radius - 12 || ringRadius == radius - 19 || ringRadius == 7) {
-                    floor = RiftLord.RIFT_RUNE.get().defaultBlockState();
+                    floor = variant == 1
+                            ? RiftLord.RIFT_CRYSTAL.get().defaultBlockState()
+                            : RiftLord.RIFT_RUNE.get().defaultBlockState();
                 } else if (ringRadius <= 4) {
                     floor = ((dx + dz) & 1) == 0
                             ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
                             : RiftLord.RIFT_BRICK.get().defaultBlockState();
+                } else if (variant == 2) {
+                    floor = ((dx + dz) & 1) == 0
+                            ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
+                            : Blocks.BLACKSTONE.defaultBlockState();
                 } else {
                     floor = ((dx + dz) & 1) == 0
                             ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
                             : Blocks.POLISHED_BASALT.defaultBlockState();
                 }
+                // Основной пол
                 level.setBlock(center.offset(dx, -1, dz), floor, 3);
+                // Подложка — убирает визуальные/физические дыры на границе
+                level.setBlock(center.offset(dx, -2, dz), Blocks.BLACKSTONE.defaultBlockState(), 3);
             }
         }
 
@@ -434,7 +462,12 @@ final class RiftArenaManager {
                     level.setBlock(center.offset(dx, 0, dz), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
             }
         }
-        // The throne crystal floats well above the player's spawn point.
+        // Центральный шпиль с кристаллом (больше не «висит» сам по себе).
+        for (int h = 0; h <= 4; h++) {
+            level.setBlock(center.above(h), (h % 2 == 0)
+                    ? RiftLord.RIFT_BRICK.get().defaultBlockState()
+                    : RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+        }
         level.setBlock(center.above(5), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
         level.setBlock(center.above(6), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
 
@@ -599,11 +632,11 @@ final class RiftArenaManager {
     }
 
     private static void spawnArenaEnemies(ServerPlayer player, ArenaRun run) {
+        // Только нейтральные друг к другу типы + свои мобы. Hoglin/piglin часто агрятся между собой.
         List<EntityType<? extends Mob>> enemyTypes = List.of(
-                EntityType.VINDICATOR, EntityType.PILLAGER, EntityType.WITHER_SKELETON,
-                EntityType.PIGLIN_BRUTE, EntityType.HOGLIN);
+                EntityType.VINDICATOR, EntityType.PILLAGER, EntityType.WITHER_SKELETON);
         RandomSource random = run.arena.getRandom();
-        int guardianCount = run.dangerous ? 11 + random.nextInt(4) : 6 + random.nextInt(3);
+        int guardianCount = run.dangerous ? 10 + random.nextInt(4) : 5 + random.nextInt(3);
         int innerRing = run.dangerous ? 20 : 13;
         int outerRing = run.dangerous ? 27 : 20;
         for (int i = 0; i < guardianCount; i++) {
@@ -618,15 +651,18 @@ final class RiftArenaManager {
             mob.setPersistenceRequired();
             mob.setTarget(player);
             mob.addTag("riftlord_rift_guardian");
+            // Не даём им переключать цель на других мобов арены
+            mob.setNoAi(false);
             if (run.arena.addFreshEntity(mob)) run.enemies.add(mob.getUUID());
         }
 
-        int mageCount = run.dangerous ? 0 : 1;
+        // Багровые маги: 2–5 на обычную арену, 3–5 на опасную
+        int mageCount = run.dangerous ? 3 + random.nextInt(3) : 2 + random.nextInt(4);
         for (int i = 0; i < mageCount; i++) {
             RiftMobs.RiftMage mage = RiftLord.RIFT_MAGE.get().create(run.arena);
             if (mage == null) continue;
-            double angle = i * Math.PI + 0.8;
-            double radius = run.dangerous ? 18.0 : 14.0;
+            double angle = (Math.PI * 2.0 * i / Math.max(1, mageCount)) + 0.35;
+            double radius = run.dangerous ? 16.0 + random.nextDouble() * 4.0 : 12.0 + random.nextDouble() * 4.0;
             mage.moveTo(run.center.getX() + Math.cos(angle) * radius, run.center.getY(),
                     run.center.getZ() + Math.sin(angle) * radius, random.nextFloat() * 360.0F, 0.0F);
             mage.setPersistenceRequired();

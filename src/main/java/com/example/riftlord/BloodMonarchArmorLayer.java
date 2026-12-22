@@ -212,6 +212,24 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
     }
 
     @Override
+
+    /** Сбрасываем локальные углы, чтобы куски брони не «залипали» в воздухе. */
+    private static void resetPart(ModelPart part) {
+        part.xRot = 0.0F;
+        part.yRot = 0.0F;
+        part.zRot = 0.0F;
+        part.x = 0.0F;
+        part.y = 0.0F;
+        part.z = 0.0F;
+        for (ModelPart child : part.getAllParts()) {
+            if (child != part) {
+                child.xRot = 0.0F;
+                child.yRot = 0.0F;
+                child.zRot = 0.0F;
+            }
+        }
+    }
+
     public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
                        AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                        float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {
@@ -224,6 +242,8 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         if (hasHelmet) {
             poseStack.pushPose();
             getParentModel().head.translateAndRotate(poseStack);
+            resetPart(headGeometry);
+            resetPart(headGlow);
             headGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY);
             headGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
@@ -244,6 +264,8 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
 
             poseStack.pushPose();
             getParentModel().body.translateAndRotate(poseStack);
+            resetPart(bodyGeometry);
+            resetPart(bodyGlow);
             bodyGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY);
             bodyGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
@@ -268,6 +290,8 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
     private void renderArm(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerArm) {
         poseStack.pushPose();
         playerArm.translateAndRotate(poseStack);
+        resetPart(armGeometry);
+        resetPart(armGlow);
         armGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         armGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
@@ -278,6 +302,8 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
     private void renderLeg(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
         poseStack.pushPose();
         playerLeg.translateAndRotate(poseStack);
+        resetPart(legGeometry);
+        resetPart(legGlow);
         legGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         legGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
@@ -288,6 +314,8 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
     private void renderBoot(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
         poseStack.pushPose();
         playerLeg.translateAndRotate(poseStack);
+        resetPart(bootGeometry);
+        resetPart(bootGlow);
         bootGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         bootGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),

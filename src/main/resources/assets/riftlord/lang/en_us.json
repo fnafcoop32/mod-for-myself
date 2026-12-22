@@ -46,5 +46,7 @@
   "entity.riftlord.rift_executioner": "Rift Executioner",
   "message.riftlord.dangerous_rift_appeared": "A Distorted Rift has opened nearby!",
   "message.riftlord.executioner_rift": "Space tears apart... The Rift Executioner emerges!",
-  "message.riftlord.dangerous_cache_unlocked": "The Distorted Rift is cleared. The Crimson Cache awaits!"
+  "message.riftlord.dangerous_cache_unlocked": "The Distorted Rift is cleared. The Crimson Cache awaits!",
+  "item.riftlord.rift_mage_spawn_egg": "Rift Mage Spawn Egg",
+  "item.riftlord.rift_executioner_spawn_egg": "Rift Executioner Spawn Egg"
 }

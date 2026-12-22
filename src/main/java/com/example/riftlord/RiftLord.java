@@ -111,6 +111,11 @@ public class RiftLord {
             () -> EntityType.Builder.of(RiftMobs.RiftExecutioner::new, MobCategory.MONSTER)
                     .sized(1.18F, 2.90F).clientTrackingRange(12).build("riftlord:rift_executioner"));
 
+    static final DeferredHolder<Item, Item> RIFT_MAGE_SPAWN_EGG = ITEMS.register("rift_mage_spawn_egg",
+            () -> new SpawnEggItem(RIFT_MAGE.get(), 0x4A0A12, 0xE02040, new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_EXECUTIONER_SPAWN_EGG = ITEMS.register("rift_executioner_spawn_egg",
+            () -> new SpawnEggItem(RIFT_EXECUTIONER.get(), 0x1A0508, 0xC01830, new Item.Properties()));
+
     static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
 
     static {
@@ -129,6 +134,8 @@ public class RiftLord {
                     out.accept(RIFT_RUNE_ITEM.get());
                     out.accept(RIFT_CRYSTAL_ITEM.get());
                     out.accept(RIFT_CACHE_ITEM.get());
+                    out.accept(RIFT_MAGE_SPAWN_EGG.get());
+                    out.accept(RIFT_EXECUTIONER_SPAWN_EGG.get());
                 })
                 .build());
     }
