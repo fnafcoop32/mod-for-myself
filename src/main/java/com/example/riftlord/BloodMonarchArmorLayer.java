@@ -211,9 +211,6 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         return LayerDefinition.create(mesh, 64, 64);
     }
 
-    @Override
-
-    /** Сбрасываем локальные углы, чтобы куски брони не «залипали» в воздухе. */
     private static void resetPart(ModelPart part) {
         part.xRot = 0.0F;
         part.yRot = 0.0F;
@@ -230,6 +227,7 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         });
     }
 
+    @Override
     public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
                        AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                        float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {

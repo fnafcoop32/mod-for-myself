@@ -161,7 +161,6 @@ final class Abilities {
                 launch(level, p, 22, 3.6, 2.4, 0, 12f, true, false);
             }
             case 1 -> {
-                // Двойной разрез: два параллельных луча чуть в стороны от прицела.
                 launch(level, p, 26, 3.6, 2.8, -10, 10f, true, false);
                 launch(level, p, 26, 3.6, 2.8, 10, 10f, true, false);
             }
@@ -305,7 +304,6 @@ final class Abilities {
                                int tilt, float damage, boolean breaks, boolean big, int delay) {
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle().normalize();
         Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90).normalize();
-        // Без случайного разброса: луч идёт от глаза строго по прицелу (tilt только для двойного).
         Vec3 shotLook = tilt != 0
                 ? look.yRot((float) Math.toRadians(tilt)).normalize() : look;
         Vec3 hand = eye.add(shotLook.scale(0.55)).add(right.scale(tilt == 0 ? 0.0 : Math.signum(tilt) * 0.25));
@@ -316,7 +314,6 @@ final class Abilities {
         f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
-        // across — горизонтальная ось «лезвия»; для big добавим вертикальный размах в fly()
         f.across = side;
         FLYING.add(f);
         p.swing(InteractionHand.MAIN_HAND, true);
@@ -337,7 +334,6 @@ final class Abilities {
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.breaks) {
-                        // Режем блоки вдоль траектории. Для мирового разреза — шире и выше/ниже.
                         cut(f, BlockPos.containing(at));
                         if (f.big) {
                             cut(f, BlockPos.containing(at.add(f.across.scale(0.7))));
