@@ -9,6 +9,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Unpack sources
+        run: |
+          if [ -f riftlord_src.zip ]; then
+            rm -rf src
+            unzip -q riftlord_src.zip
+          fi
+          test -f src/main/java/com/example/riftlord/RiftMonster.java
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
