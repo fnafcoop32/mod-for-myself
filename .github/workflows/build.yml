@@ -62,6 +62,26 @@ jobs:
           p.write_text(source.replace(old, new, 1), encoding="utf-8")
           print("Crimson domain duration increased from 30 to 60 seconds.")
           PY
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("src/main/java/com/example/riftlord")
+          print("=== GENERATED SOURCE FILES ===")
+          for p in sorted(root.glob("*.java")):
+              print(p.name)
+          print("=== RIFT PROJECTILE / BEAM / RAY REFERENCES ===")
+          for p in sorted(root.glob("*.java")):
+              lines = p.read_text(encoding="utf-8").splitlines()
+              hits = [i for i, line in enumerate(lines) if re.search(r"ray|beam|lance|spear|projectile|bolt|коп|луч|вылет|shoot|launch", line, re.I)]
+              if hits:
+                  print(f"--- {p.name} ---")
+                  shown = set()
+                  for i in hits:
+                      for j in range(max(0, i-2), min(len(lines), i+4)):
+                          if j not in shown:
+                              print(f"{j+1}: {lines[j]}")
+                              shown.add(j)
+          PY
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
