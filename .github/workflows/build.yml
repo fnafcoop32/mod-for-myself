@@ -25,10 +25,12 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import base64, gzip, pathlib
-          for name in ("apply_riftlord", "finalize_riftlord"):
-              encoded = pathlib.Path(f".github/scripts/{name}.py.gz.b64").read_text().strip()
-              source = gzip.decompress(base64.b64decode(encoded))
-              pathlib.Path(f".github/scripts/{name}.py").write_bytes(source)
+          parts = [pathlib.Path(f".github/scripts/apply-part{i}.b64").read_text().strip() for i in range(1, 5)]
+          patch_source = gzip.decompress(base64.b64decode("".join(parts)))
+          pathlib.Path(".github/scripts/apply_riftlord.py").write_bytes(patch_source)
+          encoded = pathlib.Path(".github/scripts/finalize_riftlord.py.gz.b64").read_text().strip()
+          finalize_source = gzip.decompress(base64.b64decode(encoded))
+          pathlib.Path(".github/scripts/finalize_riftlord.py").write_bytes(finalize_source)
           PY
           python .github/scripts/apply_riftlord.py
           python .github/scripts/finalize_riftlord.py
