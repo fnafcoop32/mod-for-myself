@@ -221,13 +221,13 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         part.x = 0.0F;
         part.y = 0.0F;
         part.z = 0.0F;
-        for (ModelPart child : part.getAllParts()) {
+        part.getAllParts().forEach(child -> {
             if (child != part) {
                 child.xRot = 0.0F;
                 child.yRot = 0.0F;
                 child.zRot = 0.0F;
             }
-        }
+        });
     }
 
     public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,

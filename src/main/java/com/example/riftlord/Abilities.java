@@ -340,12 +340,10 @@ final class Abilities {
                         // Режем блоки вдоль траектории. Для мирового разреза — шире и выше/ниже.
                         cut(f, BlockPos.containing(at));
                         if (f.big) {
-                            // горизонтальный размах
                             cut(f, BlockPos.containing(at.add(f.across.scale(0.7))));
                             cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7))));
                             cut(f, BlockPos.containing(at.add(f.across.scale(1.3))));
                             cut(f, BlockPos.containing(at.subtract(f.across.scale(1.3))));
-                            // вверх и вниз (масштабнее)
                             for (int dy = 1; dy <= 3; dy++) {
                                 cut(f, BlockPos.containing(at.add(0, dy, 0)));
                                 cut(f, BlockPos.containing(at.add(0, -dy, 0)));
@@ -355,7 +353,6 @@ final class Abilities {
                                 cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, -dy, 0)));
                             }
                         } else {
-                            // обычный слэш — чуть выше/ниже для ощущения толщины лезвия
                             cut(f, BlockPos.containing(at.add(0, 1, 0)));
                             cut(f, BlockPos.containing(at.add(0, -1, 0)));
                         }

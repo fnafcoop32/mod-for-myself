@@ -397,7 +397,7 @@ final class RiftArenaManager {
         for (Mob mob : level.getEntitiesOfClass(Mob.class, cell, mob -> true)) mob.discard();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, cell, item -> true)) item.discard();
 
-        // Сплошной круглый пол без дыр + небольшой подслой, чтобы не было «висящих» краёв.
+        // Сплошной круглый пол без дыр + подслой.
         for (int dx = -radius - 1; dx <= radius + 1; dx++) {
             for (int dz = -radius - 1; dz <= radius + 1; dz++) {
                 for (int y = center.getY(); y <= center.getY() + 23; y++) {
@@ -428,9 +428,7 @@ final class RiftArenaManager {
                             ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
                             : Blocks.POLISHED_BASALT.defaultBlockState();
                 }
-                // Основной пол
                 level.setBlock(center.offset(dx, -1, dz), floor, 3);
-                // Подложка — убирает визуальные/физические дыры на границе
                 level.setBlock(center.offset(dx, -2, dz), Blocks.BLACKSTONE.defaultBlockState(), 3);
             }
         }
@@ -462,7 +460,7 @@ final class RiftArenaManager {
                     level.setBlock(center.offset(dx, 0, dz), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
             }
         }
-        // Центральный шпиль с кристаллом (больше не «висит» сам по себе).
+        // Центральный шпиль с кристаллом (не висит в воздухе).
         for (int h = 0; h <= 4; h++) {
             level.setBlock(center.above(h), (h % 2 == 0)
                     ? RiftLord.RIFT_BRICK.get().defaultBlockState()
@@ -632,7 +630,7 @@ final class RiftArenaManager {
     }
 
     private static void spawnArenaEnemies(ServerPlayer player, ArenaRun run) {
-        // Только нейтральные друг к другу типы + свои мобы. Hoglin/piglin часто агрятся между собой.
+        // Только типы, которые реже агрятся друг на друга + свои мобы.
         List<EntityType<? extends Mob>> enemyTypes = List.of(
                 EntityType.VINDICATOR, EntityType.PILLAGER, EntityType.WITHER_SKELETON);
         RandomSource random = run.arena.getRandom();
@@ -651,8 +649,6 @@ final class RiftArenaManager {
             mob.setPersistenceRequired();
             mob.setTarget(player);
             mob.addTag("riftlord_rift_guardian");
-            // Не даём им переключать цель на других мобов арены
-            mob.setNoAi(false);
             if (run.arena.addFreshEntity(mob)) run.enemies.add(mob.getUUID());
         }
 
