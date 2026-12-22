@@ -64,6 +64,19 @@ jobs:
           PY
           python - <<'PY'
           from pathlib import Path
+          for name, start, end in [
+              ("RiftStaff.java", 1, 180),
+              ("StormClient.java", 1, 280),
+              ("StormFxPayload.java", 1, 80),
+          ]:
+              path = Path("src/main/java/com/example/riftlord") / name
+              lines = path.read_text(encoding="utf-8").splitlines()
+              print(f"=== FULL {name} ===")
+              for i, line in enumerate(lines[:end], 1):
+                  print(f"{i}: {line}")
+          PY
+          python - <<'PY'
+          from pathlib import Path
           import re
           root = Path("src/main/java/com/example/riftlord")
           print("=== GENERATED SOURCE FILES ===")
