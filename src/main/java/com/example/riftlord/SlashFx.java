@@ -87,8 +87,7 @@ final class SlashFx {
         Vec3 f = fx.dir().normalize();
         Vec3 side = f.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : side.normalize();
-        Vec3 up = side.cross(f);
-        Vec3 along = side.scale(Math.cos(1.32)).add(up.scale(Math.sin(1.32)));
+        Vec3 along = side; // Мировой разрез снова раскрывается горизонтально, а не вертикальной стеной.
         Vec3 wide = f.cross(along).normalize();
         Vec3 c = fx.start().add(f.scale(dist));
         double half = 14 * Math.min(1, 0.28 + dist / 12);

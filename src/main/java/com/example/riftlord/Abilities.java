@@ -318,7 +318,7 @@ final class Abilities {
         f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
         Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
         side = side.lengthSqr() < 1e-4 ? right : side.normalize();
-        double roll = big ? 1.32 : tilt == 0 ? 0.25 : tilt * 0.32;
+        double roll = big ? 0.0 : tilt == 0 ? 0.25 : tilt * 0.32;
         f.across = side.scale(Math.cos(roll)).add(side.cross(f.dir).scale(Math.sin(roll)));
         FLYING.add(f);
         p.swing(InteractionHand.MAIN_HAND, true);
@@ -339,7 +339,7 @@ final class Abilities {
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.breaks) {
-                        // Режем блоки вдоль той же наклонённой плоскости, по которой идёт видимая дуга.
+                        // Режем блоки вдоль той же горизонтальной плоскости, по которой идёт Мировой разрез.
                         cut(f, BlockPos.containing(at));
                         if (f.big) {
                             cut(f, BlockPos.containing(at.add(f.across.scale(0.55))));

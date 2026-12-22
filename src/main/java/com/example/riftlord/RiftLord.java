@@ -2,6 +2,9 @@ package com.example.riftlord;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -29,6 +32,8 @@ public class RiftLord {
     public static final String ID = "riftlord";
     static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
     static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, ID);
+    static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
+    static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, ID);
     static final DeferredRegister<ArmorMaterial> MATERIALS = DeferredRegister.create(Registries.ARMOR_MATERIAL, ID);
 
     static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
@@ -63,12 +68,48 @@ public class RiftLord {
     static final DeferredHolder<Item, Item> MONARCH_METAL = ITEMS.register("monarch_metal",
             () -> new Item(new Item.Properties().fireResistant().rarity(Rarity.EPIC)));
 
+    // Custom black/crimson decorative blocks shared by rift arenas and Crimson Bounds.
+    static final DeferredHolder<Block, Block> RIFT_BRICK = BLOCKS.register("rift_brick",
+            () -> new Block(BlockBehaviour.Properties.of().strength(4.5F, 12.0F).sound(SoundType.DEEPSLATE)));
+    static final DeferredHolder<Block, Block> RIFT_RUNE = BLOCKS.register("rift_rune",
+            () -> new Block(BlockBehaviour.Properties.of().strength(5.0F, 18.0F)
+                    .lightLevel(state -> 6).sound(SoundType.DEEPSLATE)));
+    static final DeferredHolder<Block, Block> RIFT_CRYSTAL = BLOCKS.register("rift_crystal",
+            () -> new Block(BlockBehaviour.Properties.of().strength(3.0F, 10.0F)
+                    .lightLevel(state -> 11).sound(SoundType.AMETHYST)));
+
+    static final DeferredHolder<Item, Item> RIFT_BRICK_ITEM = ITEMS.register("rift_brick",
+            () -> new BlockItem(RIFT_BRICK.get(), new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_RUNE_ITEM = ITEMS.register("rift_rune",
+            () -> new BlockItem(RIFT_RUNE.get(), new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_CRYSTAL_ITEM = ITEMS.register("rift_crystal",
+            () -> new BlockItem(RIFT_CRYSTAL.get(), new Item.Properties()));
+
     static final DeferredHolder<Block, Block> RIFT_PORTAL = BLOCKS.register("rift_portal",
             () -> new RiftPortalBlock(BlockBehaviour.Properties.of()
                     .noCollission().noOcclusion().strength(-1.0F, 3_600_000.0F)
-                    .lightLevel(state -> 12).sound(SoundType.GLASS)));
+                    .lightLevel(state -> state.getValue(RiftPortalBlock.CORE) ? 12 : 0).sound(SoundType.GLASS)));
     static final DeferredHolder<Item, Item> RIFT_PORTAL_ITEM = ITEMS.register("rift_portal",
             () -> new BlockItem(RIFT_PORTAL.get(), new Item.Properties()));
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RiftPortalBlockEntity>> RIFT_PORTAL_ENTITY =
+            BLOCK_ENTITY_TYPES.register("rift_portal", () -> BlockEntityType.Builder
+                    .of(RiftPortalBlockEntity::new, RIFT_PORTAL.get()).build(null));
+
+    static final DeferredHolder<Block, Block> RIFT_CACHE = BLOCKS.register("rift_cache",
+            () -> new RiftCacheBlock(BlockBehaviour.Properties.of().strength(7.0F, 1_200.0F)
+                    .requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK).lightLevel(state -> 5)));
+    static final DeferredHolder<Item, Item> RIFT_CACHE_ITEM = ITEMS.register("rift_cache",
+            () -> new BlockItem(RIFT_CACHE.get(), new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RiftCacheBlockEntity>> RIFT_CACHE_ENTITY =
+            BLOCK_ENTITY_TYPES.register("rift_cache", () -> BlockEntityType.Builder
+                    .of(RiftCacheBlockEntity::new, RIFT_CACHE.get()).build(null));
+
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftMage>> RIFT_MAGE = ENTITY_TYPES.register("rift_mage",
+            () -> EntityType.Builder.of(RiftMobs.RiftMage::new, MobCategory.MONSTER)
+                    .sized(0.82F, 2.10F).clientTrackingRange(10).build("riftlord:rift_mage"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftExecutioner>> RIFT_EXECUTIONER = ENTITY_TYPES.register("rift_executioner",
+            () -> EntityType.Builder.of(RiftMobs.RiftExecutioner::new, MobCategory.MONSTER)
+                    .sized(1.18F, 2.90F).clientTrackingRange(12).build("riftlord:rift_executioner"));
 
     static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
 
@@ -84,7 +125,10 @@ public class RiftLord {
                     out.accept(RUBY.get());
                     out.accept(REFINED_NETHERITE.get());
                     out.accept(MONARCH_METAL.get());
-                    out.accept(RIFT_PORTAL_ITEM.get());
+                    out.accept(RIFT_BRICK_ITEM.get());
+                    out.accept(RIFT_RUNE_ITEM.get());
+                    out.accept(RIFT_CRYSTAL_ITEM.get());
+                    out.accept(RIFT_CACHE_ITEM.get());
                 })
                 .build());
     }
@@ -92,7 +136,13 @@ public class RiftLord {
     public RiftLord(IEventBus bus) {
         MATERIALS.register(bus);
         BLOCKS.register(bus);
+        BLOCK_ENTITY_TYPES.register(bus);
+        ENTITY_TYPES.register(bus);
         ITEMS.register(bus);
+        bus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent e) -> {
+            e.put(RIFT_MAGE.get(), RiftMobs.RiftMage.createAttributes().build());
+            e.put(RIFT_EXECUTIONER.get(), RiftMobs.RiftExecutioner.createAttributes().build());
+        });
         TABS.register(bus);
         bus.addListener((RegisterPayloadHandlersEvent e) -> {
             var net = e.registrar("1");

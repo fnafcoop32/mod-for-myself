@@ -1,6 +1,5 @@
 package com.example.riftlord;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
@@ -65,41 +64,10 @@ final class PhaseClient {
         for (State s : STATES.values()) {
             PhasePayload d = s.data;
             float age = mc.level.getGameTime() - s.received + partial;
-            float left = d.ticksLeft() - age;
-            float k = Math.max(0, Math.min(1, age / 15f));
-            double open;
-            if (d.state() == 2) {
-                // Портал остаётся раскрытым все 30 секунд и медленно пульсирует.
-                open = 0.92 + 0.06 * Math.sin((mc.level.getGameTime() + partial) * 0.18);
-            } else if (d.state() == 3) {
-                // При выходе разлом схлопывается, а не раскрывается заново.
-                open = 1.0 - k;
-            } else {
-                open = Math.sin(Math.min(1, k * 1.1) * Math.PI * 0.75);
-            }
-            Vec3 side = Vec3.directionFromRotation(0, d.yaw() + 90);
-            Vec3[] left_ = new Vec3[9], right = new Vec3[9];
-            for (int i = 0; i < 9; i++) {
-                double y = (i - 4) / 4.0;
-                double pulse = d.state() == 2 ? 1.0 + 0.06 * Math.sin(i * 1.7 + age * 0.22) : 1.0;
-                double half = 0.95 * open * pulse * (1 - y * y);
-                double jag = Math.sin(i * 7.3 + age * 0.34) * 0.15 * (1 - y * y);
-                Vec3 mid = d.rift().add(0, y * 1.7, 0).add(side.scale(jag));
-                left_[i] = mid.subtract(side.scale(half));
-                right[i] = mid.add(side.scale(half));
-            }
-            VertexConsumer dark = buffers.getBuffer(RenderType.debugQuads());
-            for (int i = 0; i < 8; i++)
-                DomainRender.quad(dark, m, left_[i], right[i], right[i + 1], left_[i + 1], 18, 0, 5, 248);
-            buffers.endBatch(RenderType.debugQuads());
-            VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-            for (Vec3[] edge : new Vec3[][]{left_, right})
-                for (int i = 0; i < 8; i++) {
-                    DomainRender.line(glow, m, edge[i], edge[i + 1], side, 0.13, 165, 0, 18, 205);
-                    DomainRender.line(glow, m, edge[i], edge[i + 1], side, 0.035, 255, 42, 48, 255);
-                }
-            buffers.endBatch(RenderType.lightning());
+            RiftTearVisual.draw(m, buffers, d.rift(), d.yaw(), age, mc.level.getGameTime() + partial, d.state());
         }
+        buffers.endBatch(RenderType.debugQuads());
+        buffers.endBatch(RenderType.lightning());
         pose.popPose();
     }
 }

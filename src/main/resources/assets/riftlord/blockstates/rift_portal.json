@@ -1,5 +1,5 @@
 {
-  "variants": {
-    "": { "model": "riftlord:block/rift_portal" }
-  }
+  "multipart": [
+    { "apply": { "model": "riftlord:block/rift_portal" } }
+  ]
 }

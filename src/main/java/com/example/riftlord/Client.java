@@ -464,6 +464,15 @@ final class Client {
 
     static void init(IEventBus bus) {
         PhaseClient.init();
+        bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerBlockEntityRenderer(RiftLord.RIFT_PORTAL_ENTITY.get(), RiftPortalBlockRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_MAGE.get(), RiftMobClientModels.MageRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_EXECUTIONER.get(), RiftMobClientModels.ExecutionerRenderer::new);
+        });
+        bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions e) -> {
+            e.registerLayerDefinition(RiftMobClientModels.MageModel.LAYER, RiftMobClientModels.MageModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.ExecutionerModel.LAYER, RiftMobClientModels.ExecutionerModel::createBodyLayer);
+        });
         bus.addListener(Client::addBloodMonarchLayer);
         NeoForge.EVENT_BUS.addListener(SlashFx::render);
         NeoForge.EVENT_BUS.addListener(MeleeSlashFx::render);

@@ -75,7 +75,7 @@ final class CrimsonDimension {
                     Math.cos(latitude) * Math.sin(longitude));
             Vec3 position = c.add(normal.scale(RADIUS + 0.24));
             float width = 0.24f + (band % 3) * 0.07f;
-            addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
+            addPanel(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), position,
                     width, 3.2f, 0.24f, normal);
         }
     }
@@ -86,7 +86,7 @@ final class CrimsonDimension {
             double angle = i * Math.PI * 2.0 / 48.0;
             Vec3 position = c.add(Math.cos(angle) * RADIUS, 0.18, Math.sin(angle) * RADIUS);
             Vec3 normal = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
-            addPanel(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), position,
+            addPanel(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), position,
                     2.4f, 0.28f, 0.22f, normal);
         }
     }
@@ -94,17 +94,18 @@ final class CrimsonDimension {
     static void createStructures(ServerLevel level, Vec3 c, List<Entity> out) {
         createFloatingIslands(level, c, out);
         createPillars(level, c, out);
+        createRuinedArches(level, c, out);
+        createSuspendedCrystals(level, c, out);
     }
 
     static void createFloatingIslands(ServerLevel level, Vec3 c, List<Entity> out) {
-        // Six sizeable floating islands. Each is built from scaled BlockDisplay cubes,
-        // giving the islands actual 3D block geometry rather than particle silhouettes.
-        for (int i = 0; i < 6; i++) {
-            double angle = i * (Math.PI * 2.0 / 6.0) + 0.22;
-            double radius = (i % 2 == 0) ? 20.0 : 31.0;
+        // Eight sizeable floating ruins create a layered skyline inside Crimson Bounds.
+        for (int i = 0; i < 8; i++) {
+            double angle = i * (Math.PI * 2.0 / 8.0) + 0.22;
+            double radius = (i % 2 == 0) ? 19.0 : 32.0;
             int x = (int) Math.round(c.x + Math.cos(angle) * radius);
             int z = (int) Math.round(c.z + Math.sin(angle) * radius);
-            int y = (int) Math.round(c.y + 13 + (i % 3) * 4);
+            int y = (int) Math.round(c.y + 13 + (i % 4) * 3);
             buildIsland(level, out, x, y, z);
         }
     }
@@ -116,7 +117,7 @@ final class CrimsonDimension {
                 if (Math.abs(x) == 1 && Math.abs(z) == 1 && (x + z) % 2 == 0) continue;
                 BlockState top = ((x * 3 + z * 5) & 3) == 0
                         ? Blocks.POLISHED_BASALT.defaultBlockState()
-                        : Blocks.BLACKSTONE.defaultBlockState();
+                        : RiftLord.RIFT_BRICK.get().defaultBlockState();
                 addCube(level, out, top, cx + x * 2, topY, cz + z * 2, 2.15f, 0.95f, 2.15f);
             }
         }
@@ -138,20 +139,20 @@ final class CrimsonDimension {
                 1.45f, 2.0f, 1.45f);
 
         // Scarlet veins are raised 3D strips on the visible sides of each island.
-        addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), cx, topY - 1.7, cz + 2.5,
+        addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), cx, topY - 1.7, cz + 2.5,
                 0.34f, 0.42f, 2.4f);
-        addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), cx - 2.5, topY - 2.1, cz,
+        addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), cx - 2.5, topY - 2.1, cz,
                 2.4f, 0.42f, 0.34f);
-        addCube(level, out, Blocks.OBSIDIAN.defaultBlockState(), cx + 2.0, topY + 0.9, cz,
+        addCube(level, out, RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), cx + 2.0, topY + 0.9, cz,
                 0.8f, 1.5f, 0.8f);
     }
 
     static void createPillars(ServerLevel level, Vec3 c, List<Entity> out) {
-        // Six monumental black pillars with broad bases, red bands and stone caps.
-        for (int i = 0; i < 6; i++) {
-            double angle = i * Math.PI / 3.0 + Math.PI / 6.0;
-            int x = (int) Math.round(c.x + Math.cos(angle) * 18.0);
-            int z = (int) Math.round(c.z + Math.sin(angle) * 18.0);
+        // Eight monumental rune pillars with broad bases, glowing bands and obsidian crowns.
+        for (int i = 0; i < 8; i++) {
+            double angle = i * Math.PI / 4.0 + Math.PI / 8.0;
+            int x = (int) Math.round(c.x + Math.cos(angle) * 20.0);
+            int z = (int) Math.round(c.z + Math.sin(angle) * 20.0);
             int baseY = (int) Math.floor(c.y - 1.0);
 
             addCube(level, out, Blocks.BLACKSTONE.defaultBlockState(), x, baseY + 0.5, z,
@@ -159,11 +160,11 @@ final class CrimsonDimension {
             for (int segment = 0; segment < 6; segment++) {
                 int y = baseY + 3 + segment * 3;
                 BlockState column = segment % 2 == 0
-                        ? Blocks.OBSIDIAN.defaultBlockState()
+                        ? RiftLord.RIFT_BRICK.get().defaultBlockState()
                         : Blocks.POLISHED_BASALT.defaultBlockState();
                 addCube(level, out, column, x, y, z, 1.35f, 3.2f, 1.35f);
                 if (segment == 1 || segment == 4) {
-                    addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), x, y + 1.25, z,
+                    addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), x, y + 1.25, z,
                             1.55f, 0.42f, 1.55f);
                 }
             }
@@ -175,7 +176,7 @@ final class CrimsonDimension {
             // Raised scarlet rune strokes on two faces of every pillar.
             for (int glyph = 0; glyph < 3; glyph++) {
                 double gy = baseY + 5.2 + glyph * 5.0;
-                BlockState rune = Blocks.REDSTONE_BLOCK.defaultBlockState();
+                BlockState rune = RiftLord.RIFT_RUNE.get().defaultBlockState();
                 // South-facing glyph: stem with offset upper and lower arms.
                 addCube(level, out, rune, x, gy + 0.65, z + 0.73, 0.14f, 1.45f, 0.16f);
                 addCube(level, out, rune, x + 0.22, gy + 1.18, z + 0.73, 0.72f, 0.14f, 0.16f);
@@ -206,12 +207,56 @@ final class CrimsonDimension {
                     : Blocks.POLISHED_BASALT.defaultBlockState();
             addCube(level, out, stone, cx, y + 1.5, cz, scale, 3.0f, scale);
             if (segment == 2 || segment == 5) {
-                addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), cx, y + 2.7, cz,
+                addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), cx, y + 2.7, cz,
                         scale + 0.35f, 0.45f, scale + 0.35f);
             }
         }
-        addCube(level, out, Blocks.REDSTONE_BLOCK.defaultBlockState(), cx, baseY + 25.0, cz,
+        addCube(level, out, RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), cx, baseY + 25.0, cz,
                 1.15f, 1.6f, 1.15f);
+    }
+
+    /** Broken arches on the inner perimeter make the domain feel like a ruined throne complex. */
+    private static void createRuinedArches(ServerLevel level, Vec3 c, List<Entity> out) {
+        for (int i = 0; i < 8; i++) {
+            double angle = i * Math.PI / 4.0 + Math.PI / 8.0;
+            double radius = 30.0 + (i % 2) * 3.0;
+            double x = c.x + Math.cos(angle) * radius;
+            double z = c.z + Math.sin(angle) * radius;
+            int baseY = (int) Math.floor(c.y - 1.0);
+            Vec3 normal = new Vec3(Math.cos(angle), 0.0, Math.sin(angle));
+            Vec3 tangent = new Vec3(-Math.sin(angle), 0.0, Math.cos(angle));
+            for (int side : new int[]{-1, 1}) {
+                Vec3 pillar = new Vec3(x, baseY + 5.0, z).add(tangent.scale(side * 2.4));
+                addCube(level, out, RiftLord.RIFT_BRICK.get().defaultBlockState(),
+                        pillar.x, pillar.y, pillar.z, 1.25f, 10.0f, 1.25f);
+                addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(),
+                        pillar.x, pillar.y - 0.6, pillar.z, 1.38f, 0.55f, 1.38f);
+            }
+            addPanel(level, out, RiftLord.RIFT_BRICK.get().defaultBlockState(),
+                    new Vec3(x, baseY + 10.0, z), 6.0f, 1.25f, 1.0f, normal);
+            addPanel(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(),
+                    new Vec3(x, baseY + 10.0, z).add(normal.scale(0.58)), 2.2f, 0.26f, 0.18f, normal);
+            addCube(level, out, RiftLord.RIFT_CRYSTAL.get().defaultBlockState(),
+                    x, baseY + 11.2, z, 0.75f, 1.1f, 0.75f);
+        }
+    }
+
+    /** Small suspended crimson crystal fragments around the central throne spire. */
+    private static void createSuspendedCrystals(ServerLevel level, Vec3 c, List<Entity> out) {
+        for (int i = 0; i < 12; i++) {
+            double angle = i * (Math.PI * 2.0 / 12.0) + 0.15;
+            double radius = 10.0 + (i % 3) * 2.1;
+            double x = c.x + Math.cos(angle) * radius;
+            double z = c.z + Math.sin(angle) * radius;
+            double y = c.y + 5.0 + (i % 4) * 4.0;
+            float size = 0.55f + (i % 3) * 0.18f;
+            addCube(level, out, Blocks.OBSIDIAN.defaultBlockState(), x, y, z,
+                    size * 1.3f, size * 2.8f, size * 1.3f);
+            addCube(level, out, RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), x, y + 0.35, z,
+                    size * 0.55f, size * 1.65f, size * 0.55f);
+            addCube(level, out, RiftLord.RIFT_RUNE.get().defaultBlockState(), x + size * 0.7, y, z,
+                    size * 0.28f, size * 0.9f, size * 0.28f);
+        }
     }
 
     /** Moving rings, crawling rifts, ash and short electric arcs on the shell/interior. */

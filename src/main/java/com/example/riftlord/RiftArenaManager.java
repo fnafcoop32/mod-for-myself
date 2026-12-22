@@ -1,8 +1,6 @@
 package com.example.riftlord;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
@@ -15,13 +13,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.WitherSkeleton;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -32,7 +28,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -47,9 +42,13 @@ import java.util.*;
 final class RiftArenaManager {
     private static final ResourceKey<Level> ARENA_KEY = ResourceKey.create(
             Registries.DIMENSION, ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "rift_arena"));
-    private static final String BOSS_TAG = "riftlord_crimson_harbinger";
-    private static final int RIFT_LIFETIME = 18_000; // 15 минут
+    private static final String BOSS_TAG = "riftlord_rift_executioner";
+    private static final int RIFT_LIFETIME = 24_000; // 20 минут
     private static final int MAX_OPEN_RIFTS = 3;
+    private static final int ARENA_RADIUS = 32;
+    private static final float NATURAL_RIFT_CHANCE = 0.28F;
+    private static final float DANGEROUS_RIFT_CHANCE = 0.13F;
+    private static final int ARENA_CELL_SIZE = 224;
     private static final Map<Long, PortalRecord> PORTAL_BLOCKS = new HashMap<>();
     private static final Map<UUID, ArenaRun> RUNS = new HashMap<>();
     private static final Map<UUID, Integer> ARENA_SLOTS = new HashMap<>();
@@ -62,11 +61,15 @@ final class RiftArenaManager {
         final BlockPos base;
         final long expiresAt;
         final Set<Long> blockKeys = new HashSet<>();
+        final Direction facing;
+        final boolean dangerous;
 
-        PortalRecord(ServerLevel level, BlockPos base, long expiresAt) {
+        PortalRecord(ServerLevel level, BlockPos base, Direction facing, long expiresAt, boolean dangerous) {
             this.level = level;
             this.base = base.immutable();
+            this.facing = facing;
             this.expiresAt = expiresAt;
+            this.dangerous = dangerous;
         }
     }
 
@@ -79,20 +82,21 @@ final class RiftArenaManager {
         final float returnPitch;
         final Set<UUID> enemies = new HashSet<>();
         UUID bossId;
-        boolean bossRift;
+        final boolean dangerous;
         boolean chestSpawned;
-        long nextBossPower;
         BlockPos chestPos;
         BlockPos exitPortalBase;
+        Direction exitFacing = Direction.NORTH;
 
         ArenaRun(ServerPlayer player, ServerLevel arena, BlockPos center,
-                 BlockPos returnPos, float returnYaw, float returnPitch) {
+                 BlockPos returnPos, float returnYaw, float returnPitch, boolean dangerous) {
             this.playerId = player.getUUID();
             this.arena = arena;
             this.center = center;
             this.returnPos = returnPos;
             this.returnYaw = returnYaw;
             this.returnPitch = returnPitch;
+            this.dangerous = dangerous;
         }
     }
 
@@ -101,6 +105,11 @@ final class RiftArenaManager {
     static void init() {
         NeoForge.EVENT_BUS.addListener((LivingDropsEvent event) -> addBossHeart(event));
         NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> maybeDropRuby(event));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ExplosionEvent.Detonate event) -> {
+            if (event.getLevel() instanceof ServerLevel level && level.dimension().equals(ARENA_KEY)) {
+                event.getAffectedBlocks().clear();
+            }
+        });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> recoverFromArena(event.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> cleanupOnLogout(event.getEntity()));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) -> {
@@ -130,8 +139,9 @@ final class RiftArenaManager {
             expireRifts(server.overworld());
             updateArenaRuns(server);
         }
-        // Попытка появления проходит каждые 5 минут с вероятностью 50%.
-        if (serverTick > 0 && serverTick % 6_000L == 0L) trySpawnNaturalRift(server);
+        // Natural appearance is intentionally uncommon; rifts whisper every few seconds nearby.
+        if (serverTick > 0 && serverTick % 2_400L == 0L) trySpawnNaturalRift(server);
+        if (serverTick > 0 && serverTick % 160L == 0L) playRiftAmbience(server.overworld());
     }
 
     static void portalContact(ServerPlayer player, BlockPos touchedPos) {
@@ -161,7 +171,8 @@ final class RiftArenaManager {
     private static void trySpawnNaturalRift(MinecraftServer server) {
         ServerLevel overworld = server.overworld();
         Set<PortalRecord> active = new HashSet<>(PORTAL_BLOCKS.values());
-        if (active.size() >= MAX_OPEN_RIFTS || overworld.getRandom().nextInt(2) != 0) return;
+        if (active.size() >= MAX_OPEN_RIFTS || overworld.getRandom().nextFloat() >= NATURAL_RIFT_CHANCE) return;
+        boolean dangerous = overworld.getRandom().nextFloat() < DANGEROUS_RIFT_CHANCE;
 
         List<ServerPlayer> candidates = server.getPlayerList().getPlayers().stream()
                 .filter(p -> p.isAlive() && !p.isSpectator() && p.serverLevel() == overworld)
@@ -169,49 +180,88 @@ final class RiftArenaManager {
         if (candidates.isEmpty()) return;
         ServerPlayer target = candidates.get(overworld.getRandom().nextInt(candidates.size()));
 
-        for (int attempt = 0; attempt < 28; attempt++) {
+        Direction[] facings = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
+        for (int attempt = 0; attempt < 36; attempt++) {
             double angle = overworld.getRandom().nextDouble() * Math.PI * 2.0;
-            int distance = 28 + overworld.getRandom().nextInt(49);
+            int distance = 36 + overworld.getRandom().nextInt(57);
             int x = (int) Math.floor(target.getX() + Math.cos(angle) * distance);
             int z = (int) Math.floor(target.getZ() + Math.sin(angle) * distance);
             int y = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            if (y <= overworld.getMinBuildHeight() + 2 || y + 3 >= overworld.getMaxBuildHeight()) continue;
+            if (y <= overworld.getMinBuildHeight() + 2 || y + 4 >= overworld.getMaxBuildHeight()) continue;
 
             BlockPos base = new BlockPos(x, y, z);
-            BlockPos ground = base.below();
-            if (!overworld.getFluidState(ground).isEmpty()
-                    || !overworld.getBlockState(ground).isFaceSturdy(overworld, ground, Direction.UP)) continue;
+            Direction facing = facings[overworld.getRandom().nextInt(facings.length)];
+            Direction right = facing.getClockWise();
             boolean clear = true;
             for (int dx = -1; dx <= 1 && clear; dx++) {
                 for (int dy = 0; dy <= 2 && clear; dy++) {
-                    BlockPos portalPos = base.offset(dx, dy, 0);
+                    BlockPos portalPos = base.relative(right, dx).above(dy);
                     if (!overworld.getBlockState(portalPos).canBeReplaced()
-                            || !overworld.getFluidState(portalPos).isEmpty()) clear = false;
+                            || !overworld.getFluidState(portalPos).isEmpty()) {
+                        clear = false;
+                    }
+                    if (dy == 0) {
+                        BlockPos ground = portalPos.below();
+                        if (!overworld.getFluidState(ground).isEmpty()
+                                || !overworld.getBlockState(ground).isFaceSturdy(overworld, ground, Direction.UP)) {
+                            clear = false;
+                        }
+                    }
                 }
             }
             if (!clear) continue;
-            PortalRecord record = createPortal(overworld, base);
+            createPortal(overworld, base, facing, dangerous);
             for (ServerPlayer p : candidates) {
-                if (p.distanceToSqr(Vec3.atCenterOf(base)) < 128.0 * 128.0) {
-                    p.displayClientMessage(Component.translatable("message.riftlord.rift_appeared"), true);
-                    overworld.playSound(null, base, SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.9f, 0.65f);
+                if (p.distanceToSqr(Vec3.atCenterOf(base)) < 160.0 * 160.0) {
+                    p.displayClientMessage(Component.translatable(dangerous
+                            ? "message.riftlord.dangerous_rift_appeared"
+                            : "message.riftlord.rift_appeared"), true);
                 }
             }
+            overworld.playSound(null, base, SoundEvents.PORTAL_AMBIENT, SoundSource.AMBIENT,
+                    dangerous ? 0.13F : 0.10F, dangerous ? 0.48F : 0.62F);
             return;
         }
     }
 
-    private static PortalRecord createPortal(ServerLevel level, BlockPos base) {
-        PortalRecord record = new PortalRecord(level, base, level.getGameTime() + RIFT_LIFETIME);
+    private static PortalRecord createPortal(ServerLevel level, BlockPos base, Direction facing, boolean dangerous) {
+        PortalRecord record = new PortalRecord(level, base, facing, level.getGameTime() + RIFT_LIFETIME, dangerous);
+        placePortalCells(level, base, facing, dangerous);
+        Direction right = facing.getClockWise();
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = 0; dy <= 2; dy++) {
-                BlockPos pos = base.offset(dx, dy, 0);
-                level.setBlock(pos, RiftLord.RIFT_PORTAL.get().defaultBlockState(), 3);
+                BlockPos pos = base.relative(right, dx).above(dy);
                 record.blockKeys.add(pos.asLong());
                 PORTAL_BLOCKS.put(pos.asLong(), record);
             }
         }
         return record;
+    }
+
+    private static void placePortalCells(ServerLevel level, BlockPos base, Direction facing, boolean dangerous) {
+        Direction right = facing.getClockWise();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 2; dy++) {
+                BlockPos pos = base.relative(right, dx).above(dy);
+                boolean core = dx == 0 && dy == 1;
+                level.setBlock(pos, RiftLord.RIFT_PORTAL.get().defaultBlockState()
+                        .setValue(RiftPortalBlock.FACING, facing)
+                        .setValue(RiftPortalBlock.CORE, core)
+                        .setValue(RiftPortalBlock.DANGEROUS, dangerous), 3);
+            }
+        }
+    }
+
+    private static void clearPortalCells(ServerLevel level, BlockPos base, Direction facing) {
+        Direction right = facing.getClockWise();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = 0; dy <= 2; dy++) {
+                BlockPos pos = base.relative(right, dx).above(dy);
+                if (level.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get())) {
+                    level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        }
     }
 
     private static void expireRifts(ServerLevel overworld) {
@@ -222,29 +272,41 @@ final class RiftArenaManager {
     }
 
     private static PortalRecord recoverPortalRecord(ServerLevel level, BlockPos touchedPos) {
-        // Find the original bottom-left cell even when the player touched the top row.
         BlockPos bestBase = touchedPos;
+        Direction bestFacing = Direction.NORTH;
         int bestCount = 0;
-        for (int baseDx = -1; baseDx <= 1; baseDx++) {
-            for (int baseDy = 0; baseDy <= 2; baseDy++) {
-                BlockPos candidate = touchedPos.offset(baseDx, -baseDy, 0);
-                int count = 0;
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dy = 0; dy <= 2; dy++) {
-                        if (level.getBlockState(candidate.offset(dx, dy, 0)).is(RiftLord.RIFT_PORTAL.get())) count++;
+        boolean bestDangerous = false;
+        for (Direction facing : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
+            Direction right = facing.getClockWise();
+            for (int baseDx = -1; baseDx <= 1; baseDx++) {
+                for (int baseDy = 0; baseDy <= 2; baseDy++) {
+                    BlockPos candidate = touchedPos.relative(right, -baseDx).below(baseDy);
+                    int count = 0;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dy = 0; dy <= 2; dy++) {
+                            BlockState state = level.getBlockState(candidate.relative(right, dx).above(dy));
+                            if (state.is(RiftLord.RIFT_PORTAL.get())
+                                    && state.getValue(RiftPortalBlock.FACING) == facing) count++;
+                        }
                     }
-                }
-                if (count > bestCount) {
-                    bestCount = count;
-                    bestBase = candidate;
+                    if (count > bestCount) {
+                        bestCount = count;
+                        bestBase = candidate;
+                        bestFacing = facing;
+                        BlockState coreState = level.getBlockState(candidate.above(1));
+                        bestDangerous = coreState.is(RiftLord.RIFT_PORTAL.get())
+                                && coreState.getValue(RiftPortalBlock.DANGEROUS);
+                    }
                 }
             }
         }
         if (bestCount == 0) return null;
-        PortalRecord record = new PortalRecord(level, bestBase, level.getGameTime() + RIFT_LIFETIME);
+        PortalRecord record = new PortalRecord(level, bestBase, bestFacing,
+                level.getGameTime() + RIFT_LIFETIME, bestDangerous);
+        Direction right = bestFacing.getClockWise();
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = 0; dy <= 2; dy++) {
-                BlockPos pos = bestBase.offset(dx, dy, 0);
+                BlockPos pos = bestBase.relative(right, dx).above(dy);
                 if (level.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get())) {
                     record.blockKeys.add(pos.asLong());
                     PORTAL_BLOCKS.put(pos.asLong(), record);
@@ -274,173 +336,331 @@ final class RiftArenaManager {
 
         clearPortal(source);
         BlockPos center = arenaCenter(player.getUUID());
-        BlockPos exitBase = buildArena(arena, center);
+        BlockPos exitBase = buildArena(arena, center, source.dangerous);
         BlockPos returnPos = source.level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 source.base.offset(0, 0, 3));
         ArenaRun run = new ArenaRun(player, arena, center,
-                returnPos, player.getYRot(), player.getXRot());
+                returnPos, player.getYRot(), player.getXRot(), source.dangerous);
         run.exitPortalBase = exitBase;
+        run.exitFacing = Direction.NORTH;
         RUNS.put(player.getUUID(), run);
         player.teleportTo(arena, center.getX() + 0.5, center.getY() + 1.0, center.getZ() + 0.5,
                 Set.of(), player.getYRot(), player.getXRot());
         player.displayClientMessage(Component.translatable("message.riftlord.arena_entered"), true);
-        arena.playSound(null, center, SoundEvents.WITHER_SPAWN, SoundSource.AMBIENT, 0.65f, 1.4f);
+        arena.playSound(null, center, SoundEvents.WITHER_SPAWN, SoundSource.AMBIENT,
+                source.dangerous ? 0.24F : 0.16F, source.dangerous ? 0.72F : 1.0F);
         spawnArenaEnemies(player, run);
     }
 
     private static BlockPos arenaCenter(UUID playerId) {
-        // Allocate a stable, unique cell for each player during this server session.
+        // 128 private cells; each cell is 224 blocks wide to leave room for the arena and outer islands.
         int slot = ARENA_SLOTS.computeIfAbsent(playerId, id -> {
-            int candidate = Math.floorMod(id.hashCode(), 65_536);
+            int candidate = Math.floorMod(id.hashCode(), 16_384);
             while (ARENA_SLOT_OWNERS.containsKey(candidate)
                     && !ARENA_SLOT_OWNERS.get(candidate).equals(id)) {
-                candidate = (candidate + 1) & 65_535;
+                candidate = (candidate + 1) & 16_383;
             }
             ARENA_SLOT_OWNERS.put(candidate, id);
             return candidate;
         });
-        int x = (slot % 256) * 128 + 64;
-        int z = (slot / 256) * 128 + 64;
-        return new BlockPos(x, 64, z);
+        int x = (slot % 128) * ARENA_CELL_SIZE + ARENA_CELL_SIZE / 2;
+        int z = (slot / 128) * ARENA_CELL_SIZE + ARENA_CELL_SIZE / 2;
+        return new BlockPos(x, 80, z);
     }
 
-    private static BlockPos buildArena(ServerLevel level, BlockPos center) {
-        // Remove leftovers from an interrupted previous run before rebuilding the cell.
+    private static BlockPos buildArena(ServerLevel level, BlockPos center, boolean dangerous) {
+        int radius = dangerous ? 43 : ARENA_RADIUS;
+        int clearRadius = 94;
         net.minecraft.world.phys.AABB cell = new net.minecraft.world.phys.AABB(
-                center.getX() - 20, center.getY() - 2, center.getZ() - 20,
-                center.getX() + 20, center.getY() + 12, center.getZ() + 20);
+                center.getX() - clearRadius, center.getY() - 3, center.getZ() - clearRadius,
+                center.getX() + clearRadius, center.getY() + 58, center.getZ() + clearRadius);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, cell, mob -> true)) mob.discard();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, cell, item -> true)) item.discard();
 
-        // Clear only the player's reserved cell above the platform, then build a 37x37 arena.
-        for (int dx = -18; dx <= 18; dx++) {
-            for (int dz = -18; dz <= 18; dz++) {
-                for (int y = center.getY(); y <= center.getY() + 9; y++) {
-                    level.setBlock(new BlockPos(center.getX() + dx, y, center.getZ() + dz),
-                            Blocks.AIR.defaultBlockState(), 3);
+        // The combat platform grows from 37x37 to a broad 65x65 circular arena.
+        for (int dx = -radius - 1; dx <= radius + 1; dx++) {
+            for (int dz = -radius - 1; dz <= radius + 1; dz++) {
+                for (int y = center.getY(); y <= center.getY() + 23; y++) {
+                    level.setBlock(center.offset(dx, y - center.getY(), dz), Blocks.AIR.defaultBlockState(), 3);
                 }
-                BlockPos floor = new BlockPos(center.getX() + dx, center.getY() - 1, center.getZ() + dz);
-                BlockState floorState;
-                if (Math.abs(dx) == 18 || Math.abs(dz) == 18) {
-                    floorState = Blocks.CRYING_OBSIDIAN.defaultBlockState();
-                } else if (Math.abs(dx) == 17 || Math.abs(dz) == 17
-                        || (Math.abs(dx) % 8 == 0 && Math.abs(dz) % 8 == 0)) {
-                    floorState = Blocks.POLISHED_BLACKSTONE.defaultBlockState();
-                } else {
-                    floorState = ((dx + dz) & 1) == 0
+                int r2 = dx * dx + dz * dz;
+                if (r2 > (radius + 1) * (radius + 1)) continue;
+                int ringRadius = (int) Math.round(Math.sqrt(r2));
+                BlockState floor;
+                if (ringRadius >= radius - 1) {
+                    floor = ((dx + dz) & 1) == 0
+                            ? RiftLord.RIFT_BRICK.get().defaultBlockState()
+                            : Blocks.CRYING_OBSIDIAN.defaultBlockState();
+                } else if (ringRadius == radius - 5 || ringRadius == radius - 12 || ringRadius == radius - 19 || ringRadius == 7) {
+                    floor = RiftLord.RIFT_RUNE.get().defaultBlockState();
+                } else if (ringRadius <= 4) {
+                    floor = ((dx + dz) & 1) == 0
                             ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
-                            : Blocks.BLACKSTONE.defaultBlockState();
+                            : RiftLord.RIFT_BRICK.get().defaultBlockState();
+                } else {
+                    floor = ((dx + dz) & 1) == 0
+                            ? Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
+                            : Blocks.POLISHED_BASALT.defaultBlockState();
                 }
-                level.setBlock(floor, floorState, 3);
+                level.setBlock(center.offset(dx, -1, dz), floor, 3);
             }
         }
 
-        // A low dark perimeter keeps the fight on the platform without hiding the arena.
-        for (int offset = -18; offset <= 18; offset++) {
+        // Concentric rune spokes make the entire floor read as one designed ritual arena.
+        for (int i = 0; i < 24; i++) {
+            double angle = i * Math.PI / 12.0;
+            for (int r = 9; r <= radius - 7; r++) {
+                int x = (int) Math.round(Math.cos(angle) * r);
+                int z = (int) Math.round(Math.sin(angle) * r);
+                if (Math.floorMod(r, 4) == 0) {
+                    level.setBlock(center.offset(x, -1, z), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+                }
+            }
+        }
+
+        // A slightly raised central dais with a dark rim and a glowing red core motif.
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                if (dx * dx + dz * dz > 25) continue;
+                level.setBlock(center.offset(dx, 0, dz), Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState(), 3);
+                if (Math.abs(dx) == 5 || Math.abs(dz) == 5)
+                    level.setBlock(center.offset(dx, 1, dz), RiftLord.RIFT_BRICK.get().defaultBlockState(), 3);
+            }
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) == 2 || Math.abs(dz) == 2)
+                    level.setBlock(center.offset(dx, 0, dz), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+            }
+        }
+        // The throne crystal floats well above the player's spawn point.
+        level.setBlock(center.above(5), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        level.setBlock(center.above(6), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+
+        // Heavy ring wall and eight high watchtowers around the combat floor.
+        for (int i = 0; i < 160; i++) {
+            double angle = i * Math.PI / 80.0;
+            int x = (int) Math.round(Math.cos(angle) * radius);
+            int z = (int) Math.round(Math.sin(angle) * radius);
             for (int h = 0; h <= 3; h++) {
-                BlockState edge = (h == 0 || Math.floorMod(offset, 5) == 0)
-                        ? Blocks.CRYING_OBSIDIAN.defaultBlockState()
+                BlockState wall = h == 0 || h == 3
+                        ? RiftLord.RIFT_BRICK.get().defaultBlockState()
                         : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
-                level.setBlock(center.offset(offset, h, -18), edge, 3);
-                level.setBlock(center.offset(offset, h, 18), edge, 3);
-                level.setBlock(center.offset(-18, h, offset), edge, 3);
-                level.setBlock(center.offset(18, h, offset), edge, 3);
+                level.setBlock(center.offset(x, h, z), wall, 3);
             }
+        }
+        for (int i = 0; i < 8; i++) {
+            double angle = i * Math.PI / 4.0 + Math.PI / 8.0;
+            int towerRing = radius - 8;
+            int x = (int) Math.round(Math.cos(angle) * towerRing);
+            int z = (int) Math.round(Math.sin(angle) * towerRing);
+            buildArenaTower(level, center.offset(x, 0, z), i);
         }
 
-        // Four broken black pillars and crimson corner marks make each pocket arena readable.
-        for (int sx : new int[]{-14, 14}) {
-            for (int sz : new int[]{-14, 14}) {
-                for (int h = 0; h < 6; h++) {
-                    Block block = h == 2 ? Blocks.CRYING_OBSIDIAN : Blocks.POLISHED_BLACKSTONE_BRICKS;
-                    level.setBlock(center.offset(sx, h, sz), block.defaultBlockState(), 3);
-                }
-                level.setBlock(center.offset(sx, 6, sz), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
-            }
-        }
+        // Broken arches and rune pylons break up the outer ring without sealing the arena.
+        buildArenaArch(level, center, 0, radius - 3);
+        buildArenaArch(level, center, 1, radius - 3);
+        buildArenaArch(level, center, 2, radius - 3);
+        buildArenaArch(level, center, 3, radius - 3);
 
-        // Remove the previous run's chest and place a fresh return portal at the south edge.
-        BlockPos chestPos = center.offset(0, 0, -10);
-        if (!level.getBlockState(chestPos).isAir()) level.setBlock(chestPos, Blocks.AIR.defaultBlockState(), 3);
-        BlockPos exitBase = center.offset(0, 0, 15);
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dy = 0; dy <= 2; dy++) {
-                level.setBlock(exitBase.offset(dx, dy, 0), RiftLord.RIFT_PORTAL.get().defaultBlockState(), 3);
-            }
-        }
+        // Floating ruins hang outside the arena in the void: each has a pointed underside,
+        // a broken shrine, red crystal lamps and long chains descending into darkness.
+        for (int i = 0; i < (dangerous ? 12 : 8); i++) buildFloatingArenaIsland(level, center, i, radius);
+
+        BlockPos exitBase = center.offset(0, 0, radius - 3);
+        clearPortalCells(level, exitBase, Direction.NORTH);
+        placePortalCells(level, exitBase, Direction.NORTH, dangerous);
         return exitBase;
+    }
+
+    private static void buildArenaTower(ServerLevel level, BlockPos base, int variant) {
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) == 2 || Math.abs(dz) == 2)
+                    level.setBlock(base.offset(dx, 0, dz), RiftLord.RIFT_BRICK.get().defaultBlockState(), 3);
+            }
+        }
+        int height = 11 + (variant % 3) * 3;
+        for (int h = 1; h <= height; h++) {
+            BlockState pillar = h % 4 == 0
+                    ? RiftLord.RIFT_RUNE.get().defaultBlockState()
+                    : (h % 2 == 0 ? Blocks.POLISHED_BASALT.defaultBlockState()
+                    : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState());
+            level.setBlock(base.above(h).offset(-1, 0, -1), pillar, 3);
+            level.setBlock(base.above(h).offset(1, 0, -1), pillar, 3);
+            level.setBlock(base.above(h).offset(-1, 0, 1), pillar, 3);
+            level.setBlock(base.above(h).offset(1, 0, 1), pillar, 3);
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) == 2 || Math.abs(dz) == 2)
+                    level.setBlock(base.above(height + 1).offset(dx, 0, dz), RiftLord.RIFT_BRICK.get().defaultBlockState(), 3);
+            }
+        }
+        level.setBlock(base.above(height + 2), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        level.setBlock(base.above(height + 3), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        // Four scarlet slits at different heights act like runic windows.
+        for (int h = 3; h < height; h += 4) {
+            level.setBlock(base.above(h), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+        }
+    }
+
+    private static void buildArenaArch(ServerLevel level, BlockPos center, int side, int distance) {
+        Direction dir = Direction.from2DDataValue(side);
+        Direction right = dir.getClockWise();
+        BlockPos base = center.relative(dir, distance);
+        for (int dx : new int[]{-5, 5}) {
+            for (int h = 0; h <= 8; h++) {
+                BlockPos pos = base.relative(right, dx).above(h);
+                BlockState state = (h == 4 || h == 7)
+                        ? RiftLord.RIFT_RUNE.get().defaultBlockState()
+                        : RiftLord.RIFT_BRICK.get().defaultBlockState();
+                level.setBlock(pos, state, 3);
+            }
+        }
+        for (int dx = -5; dx <= 5; dx++) {
+            int h = 8 - (Math.abs(dx) / 2);
+            level.setBlock(base.relative(right, dx).above(h),
+                    dx % 2 == 0 ? RiftLord.RIFT_BRICK.get().defaultBlockState()
+                            : Blocks.CRYING_OBSIDIAN.defaultBlockState(), 3);
+        }
+        level.setBlock(base.above(2), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        level.setBlock(base.above(3), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+    }
+
+    private static void buildFloatingArenaIsland(ServerLevel level, BlockPos center, int index, int arenaRadius) {
+        int islandCount = arenaRadius > ARENA_RADIUS ? 12 : 8;
+        double angle = index * (Math.PI * 2.0 / islandCount) + Math.PI / 8.0;
+        int radius = arenaRadius + 21 + (index % 3) * 7;
+        int cx = center.getX() + (int) Math.round(Math.cos(angle) * radius);
+        int cz = center.getZ() + (int) Math.round(Math.sin(angle) * radius);
+        int topY = center.getY() + 22 + (index % 4) * 5;
+        int islandRadius = 5 + (index % 3);
+
+        for (int layer = 0; layer < 7; layer++) {
+            int r = Math.max(1, islandRadius - layer / 2);
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    double shape = dx * dx * 0.95 + dz * dz * 1.05;
+                    if (shape > r * r + 1.5) continue;
+                    int y = topY - layer;
+                    BlockState state;
+                    if (layer == 0) {
+                        state = ((dx + dz + index) & 3) == 0
+                                ? RiftLord.RIFT_BRICK.get().defaultBlockState()
+                                : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+                    } else if (layer < 3) {
+                        state = ((dx * 3 + dz + layer) & 3) == 0
+                                ? Blocks.POLISHED_BASALT.defaultBlockState()
+                                : Blocks.BLACKSTONE.defaultBlockState();
+                    } else {
+                        state = Blocks.OBSIDIAN.defaultBlockState();
+                    }
+                    level.setBlock(new BlockPos(cx + dx, y, cz + dz), state, 3);
+                }
+            }
+        }
+
+        // Raised ruined shrine: four broken columns, rune lintels and a red heart of crystal.
+        for (int dx : new int[]{-2, 2}) {
+            for (int dz : new int[]{-2, 2}) {
+                int columnHeight = 4 + Math.floorMod(index + dx - dz, 4);
+                for (int h = 1; h <= columnHeight; h++) {
+                    BlockState state = h == 3
+                            ? RiftLord.RIFT_RUNE.get().defaultBlockState()
+                            : RiftLord.RIFT_BRICK.get().defaultBlockState();
+                    level.setBlock(new BlockPos(cx + dx, topY + h, cz + dz), state, 3);
+                }
+                level.setBlock(new BlockPos(cx + dx, topY + columnHeight + 1, cz + dz),
+                        Blocks.CRYING_OBSIDIAN.defaultBlockState(), 3);
+            }
+        }
+        for (int dx = -2; dx <= 2; dx++) {
+            level.setBlock(new BlockPos(cx + dx, topY + 5, cz), RiftLord.RIFT_BRICK.get().defaultBlockState(), 3);
+        }
+        level.setBlock(new BlockPos(cx, topY + 1, cz), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx, topY + 2, cz), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx + 1, topY + 1, cz), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+        level.setBlock(new BlockPos(cx - 1, topY + 1, cz), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+
+        // Hanging jagged chains and a tapered obsidian spike under every island.
+        int chainLength = 9 + (index % 4) * 3;
+        for (int h = 1; h <= chainLength; h++) {
+            if (h % 2 == 0) {
+                level.setBlock(new BlockPos(cx + 2, topY - 7 - h, cz), Blocks.CHAIN.defaultBlockState(), 3);
+                level.setBlock(new BlockPos(cx - 2, topY - 7 - h, cz), Blocks.CHAIN.defaultBlockState(), 3);
+            }
+        }
+        for (int h = 1; h <= 5; h++) {
+            level.setBlock(new BlockPos(cx, topY - 7 - h, cz),
+                    h == 5 ? RiftLord.RIFT_CRYSTAL.get().defaultBlockState() : Blocks.OBSIDIAN.defaultBlockState(), 3);
+        }
     }
 
     private static void spawnArenaEnemies(ServerPlayer player, ArenaRun run) {
         List<EntityType<? extends Mob>> enemyTypes = List.of(
                 EntityType.VINDICATOR, EntityType.PILLAGER, EntityType.WITHER_SKELETON,
                 EntityType.PIGLIN_BRUTE, EntityType.HOGLIN);
-        int normalCount = 4 + run.arena.getRandom().nextInt(2);
-        int[][] offsets = {{-8, -8}, {8, -8}, {-8, 8}, {8, 8}, {0, -12}};
-        for (int i = 0; i < normalCount; i++) {
-            EntityType<? extends Mob> type = enemyTypes.get(run.arena.getRandom().nextInt(enemyTypes.size()));
+        RandomSource random = run.arena.getRandom();
+        int guardianCount = run.dangerous ? 11 + random.nextInt(4) : 6 + random.nextInt(3);
+        int innerRing = run.dangerous ? 20 : 13;
+        int outerRing = run.dangerous ? 27 : 20;
+        for (int i = 0; i < guardianCount; i++) {
+            EntityType<? extends Mob> type = enemyTypes.get(random.nextInt(enemyTypes.size()));
             Mob mob = type.create(run.arena);
             if (mob == null) continue;
-            int[] offset = offsets[i % offsets.length];
-            mob.moveTo(run.center.getX() + offset[0] + 0.5, run.center.getY(),
-                    run.center.getZ() + offset[1] + 0.5, run.arena.getRandom().nextFloat() * 360.0f, 0.0f);
+            double angle = (Math.PI * 2.0 * i / guardianCount) + random.nextDouble() * 0.24;
+            double radius = innerRing + random.nextInt(outerRing - innerRing + 1);
+            mob.moveTo(run.center.getX() + Math.cos(angle) * radius,
+                    run.center.getY(), run.center.getZ() + Math.sin(angle) * radius,
+                    random.nextFloat() * 360.0F, 0.0F);
             mob.setPersistenceRequired();
             mob.setTarget(player);
             mob.addTag("riftlord_rift_guardian");
             if (run.arena.addFreshEntity(mob)) run.enemies.add(mob.getUUID());
         }
 
-        // About one in five rifts is a boss rift. The boss always drops the Heart when defeated.
-        run.bossRift = run.arena.getRandom().nextInt(5) == 0;
-        if (run.bossRift) {
-            WitherSkeleton boss = EntityType.WITHER_SKELETON.create(run.arena);
-            if (boss != null) {
-                boss.moveTo(run.center.getX() + 0.5, run.center.getY(), run.center.getZ() - 13.5,
-                        run.arena.getRandom().nextFloat() * 360.0f, 0.0f);
-                boss.setPersistenceRequired();
-                boss.setTarget(player);
-                boss.setCustomName(Component.translatable("entity.riftlord.crimson_harbinger"));
-                boss.setCustomNameVisible(true);
-                boss.setGlowingTag(true);
-                boss.addTag(BOSS_TAG);
-                boss.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
-                boss.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
-                boss.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
-                boss.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
-                boss.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.NETHERITE_SWORD));
-                boss.setDropChance(EquipmentSlot.HEAD, 0.0f);
-                boss.setDropChance(EquipmentSlot.CHEST, 0.0f);
-                boss.setDropChance(EquipmentSlot.LEGS, 0.0f);
-                boss.setDropChance(EquipmentSlot.FEET, 0.0f);
-                boss.setDropChance(EquipmentSlot.MAINHAND, 0.0f);
-                setAttribute(boss, Attributes.MAX_HEALTH, 180.0);
-                setAttribute(boss, Attributes.ATTACK_DAMAGE, 17.0);
-                setAttribute(boss, Attributes.MOVEMENT_SPEED, 0.34);
-                setAttribute(boss, Attributes.ARMOR, 14.0);
-                setAttribute(boss, Attributes.KNOCKBACK_RESISTANCE, 0.7);
-                boss.setHealth(180.0f);
-                if (run.arena.addFreshEntity(boss)) {
-                    run.bossId = boss.getUUID();
-                    run.enemies.add(boss.getUUID());
-                    run.nextBossPower = serverTick + 100L;
-                    player.displayClientMessage(Component.translatable("message.riftlord.boss_rift"), true);
-                    run.arena.playSound(null, boss.blockPosition(), SoundEvents.WITHER_SPAWN,
-                            SoundSource.HOSTILE, 1.2f, 0.75f);
+        int mageCount = run.dangerous ? 0 : 1;
+        for (int i = 0; i < mageCount; i++) {
+            RiftMobs.RiftMage mage = RiftLord.RIFT_MAGE.get().create(run.arena);
+            if (mage == null) continue;
+            double angle = i * Math.PI + 0.8;
+            double radius = run.dangerous ? 18.0 : 14.0;
+            mage.moveTo(run.center.getX() + Math.cos(angle) * radius, run.center.getY(),
+                    run.center.getZ() + Math.sin(angle) * radius, random.nextFloat() * 360.0F, 0.0F);
+            mage.setPersistenceRequired();
+            mage.setTarget(player);
+            mage.setCustomName(Component.translatable("entity.riftlord.rift_mage"));
+            mage.setCustomNameVisible(true);
+            mage.addTag("riftlord_rift_guardian");
+            if (run.arena.addFreshEntity(mage)) run.enemies.add(mage.getUUID());
+        }
+
+        if (run.dangerous) {
+            RiftMobs.RiftExecutioner executioner = RiftLord.RIFT_EXECUTIONER.get().create(run.arena);
+            if (executioner != null) {
+                executioner.moveTo(run.center.getX() + 0.5, run.center.getY(), run.center.getZ() - 15.5,
+                        random.nextFloat() * 360.0F, 0.0F);
+                executioner.setPersistenceRequired();
+                executioner.setTarget(player);
+                executioner.setCustomName(Component.translatable("entity.riftlord.rift_executioner"));
+                executioner.setCustomNameVisible(true);
+                executioner.setGlowingTag(true);
+                executioner.addTag(BOSS_TAG);
+                executioner.addTag("riftlord_rift_guardian");
+                if (run.arena.addFreshEntity(executioner)) {
+                    run.bossId = executioner.getUUID();
+                    run.enemies.add(executioner.getUUID());
+                    player.displayClientMessage(Component.translatable("message.riftlord.executioner_rift"), true);
+                    run.arena.playSound(null, executioner.blockPosition(), SoundEvents.RAVAGER_ROAR,
+                            SoundSource.HOSTILE, 0.65F, 0.72F);
                 }
             }
         }
     }
 
-    private static void setAttribute(LivingEntity entity, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> key,
-                                     double value) {
-        AttributeInstance attribute = entity.getAttribute(key);
-        if (attribute != null) attribute.setBaseValue(value);
-    }
-
     private static void updateArenaRuns(MinecraftServer server) {
-        Iterator<ArenaRun> iterator = RUNS.values().iterator();
-        while (iterator.hasNext()) {
-            ArenaRun run = iterator.next();
+        for (ArenaRun run : RUNS.values()) {
             boolean allDead = true;
             for (UUID enemyId : run.enemies) {
                 Entity enemy = run.arena.getEntity(enemyId);
@@ -450,52 +670,85 @@ final class RiftArenaManager {
                 }
             }
             if (allDead && !run.chestSpawned) spawnRewardChest(run);
-
-            if (run.bossId != null && serverTick >= run.nextBossPower) {
-                Entity entity = run.arena.getEntity(run.bossId);
-                ServerPlayer owner = server.getPlayerList().getPlayer(run.playerId);
-                if (entity instanceof WitherSkeleton boss && boss.isAlive()
-                        && owner != null && owner.serverLevel() == run.arena && owner.isAlive()) {
-                    Vec3 behind = owner.position().subtract(owner.getLookAngle().scale(3.2));
-                    double targetX = Math.max(run.center.getX() - 12.0,
-                            Math.min(run.center.getX() + 12.0, behind.x));
-                    double targetZ = Math.max(run.center.getZ() - 12.0,
-                            Math.min(run.center.getZ() + 12.0, behind.z));
-                    BlockPos landing = run.arena.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                            BlockPos.containing(targetX, run.center.getY(), targetZ));
-                    boss.teleportTo(landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5);
-                    owner.addEffect(new MobEffectInstance(MobEffects.WITHER, 50, 0), boss);
-                    run.arena.sendParticles(ParticleTypes.CRIMSON_SPORE, boss.getX(), boss.getY() + 1.0,
-                            boss.getZ(), 28, 0.8, 1.0, 0.8, 0.035);
-                    run.arena.playSound(null, boss.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
-                            SoundSource.HOSTILE, 0.9f, 0.55f);
-                }
-                run.nextBossPower = serverTick + 120L;
-            }
         }
     }
 
     private static void spawnRewardChest(ArenaRun run) {
         run.chestSpawned = true;
-        BlockPos pos = run.center.offset(0, 0, -10);
+        BlockPos pos = run.center.offset(0, 0, -20);
         run.chestPos = pos;
-        run.arena.setBlock(pos, Blocks.TRAPPED_CHEST.defaultBlockState(), 3);
-        if (run.arena.getBlockEntity(pos) instanceof ChestBlockEntity chest) {
-            chest.setComponents(DataComponentMap.builder()
-                    .set(DataComponents.CUSTOM_NAME, Component.translatable("container.riftlord.crimson_cache"))
-                    .build());
+        run.arena.setBlock(pos.below(), RiftLord.RIFT_BRICK.get().defaultBlockState(), 3);
+        run.arena.setBlock(pos.below().north(), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+        run.arena.setBlock(pos.below().south(), RiftLord.RIFT_RUNE.get().defaultBlockState(), 3);
+        run.arena.setBlock(pos, RiftLord.RIFT_CACHE.get().defaultBlockState(), 3);
+        if (run.arena.getBlockEntity(pos) instanceof RiftCacheBlockEntity cache) {
             RandomSource random = run.arena.getRandom();
-            if (random.nextFloat() < 0.55f) chest.setItem(13, new ItemStack(RiftLord.CRIMSON_SHARD.get()));
-            if (random.nextFloat() < 0.60f) chest.setItem(11, new ItemStack(RiftLord.RUBY.get(), 1 + random.nextInt(3)));
-            if (random.nextFloat() < 0.22f) chest.setItem(15, new ItemStack(RiftLord.CRIMSON_SHARD.get()));
-            chest.setChanged();
+            Item[] junk = {
+                    Items.ROTTEN_FLESH, Items.BONE, Items.STRING, Items.SPIDER_EYE,
+                    Items.GUNPOWDER, Items.COAL, Items.ARROW, Items.IRON_NUGGET,
+                    Items.FLINT, Items.LEATHER, Items.CHARCOAL, Items.GRAVEL,
+                    Items.POISONOUS_POTATO, Items.BROWN_MUSHROOM, Items.RED_MUSHROOM
+            };
+            int junkCount = run.dangerous ? 11 + random.nextInt(3) : 7 + random.nextInt(3);
+            for (int i = 0; i < junkCount; i++) {
+                Item item = junk[random.nextInt(junk.length)];
+                int count = 1 + random.nextInt(item == Items.ARROW || item == Items.ROTTEN_FLESH
+                        ? 7 : 4);
+                putRandomSlot(cache, random, new ItemStack(item, count));
+            }
+            if (random.nextFloat() < (run.dangerous ? 0.84F : 0.55F)) {
+                putRandomSlot(cache, random, new ItemStack(RiftLord.CRIMSON_SHARD.get(),
+                        run.dangerous ? 1 + random.nextInt(2) : 1));
+            }
+            if (random.nextFloat() < (run.dangerous ? 0.88F : 0.60F)) {
+                putRandomSlot(cache, random, new ItemStack(RiftLord.RUBY.get(),
+                        run.dangerous ? 2 + random.nextInt(3) : 1 + random.nextInt(3)));
+            }
+            if (!run.dangerous && random.nextFloat() < 0.22F) {
+                putRandomSlot(cache, random, new ItemStack(RiftLord.CRIMSON_SHARD.get()));
+            }
+            // High-risk rifts have a small bonus chance to contain 1-2 Netherite Ingots.
+            if (run.dangerous && random.nextFloat() < 0.04F) {
+                putRandomSlot(cache, random, new ItemStack(Items.NETHERITE_INGOT, 1 + random.nextInt(2)));
+            }
+            cache.setChanged();
         }
-        run.arena.playSound(null, pos, SoundEvents.ENDER_CHEST_OPEN, SoundSource.BLOCKS, 1.0f, 0.65f);
+        run.arena.playSound(null, pos, SoundEvents.ENDER_CHEST_OPEN, SoundSource.BLOCKS, 0.34F, 0.72F);
         run.arena.sendParticles(ParticleTypes.CRIMSON_SPORE, pos.getX() + 0.5, pos.getY() + 1.0,
-                pos.getZ() + 0.5, 65, 1.1, 0.9, 1.1, 0.035);
+                pos.getZ() + 0.5, run.dangerous ? 90 : 65, 1.1, 0.9, 1.1, 0.035);
         ServerPlayer player = run.arena.getServer().getPlayerList().getPlayer(run.playerId);
         if (player != null && player.serverLevel() == run.arena) {
-            player.displayClientMessage(Component.translatable("message.riftlord.cache_unlocked"), true);
+            player.displayClientMessage(Component.translatable(run.dangerous
+                    ? "message.riftlord.dangerous_cache_unlocked"
+                    : "message.riftlord.cache_unlocked"), true);
+        }
+    }
+
+    private static void putRandomSlot(RiftCacheBlockEntity cache, RandomSource random, ItemStack stack) {
+        for (int attempt = 0; attempt < 36; attempt++) {
+            int slot = random.nextInt(cache.getContainerSize());
+            if (cache.getItem(slot).isEmpty()) {
+                cache.setItem(slot, stack);
+                return;
+            }
+        }
+    }
+
+    private static void playRiftAmbience(ServerLevel overworld) {
+        Set<PortalRecord> records = new HashSet<>(PORTAL_BLOCKS.values());
+        for (PortalRecord record : records) {
+            if (record.level != overworld || !overworld.hasChunkAt(record.base)) continue;
+            boolean listenerNearby = overworld.players().stream().anyMatch(player ->
+                    player.distanceToSqr(Vec3.atCenterOf(record.base)) <= 32.0 * 32.0);
+            if (!listenerNearby) continue;
+            float volume = record.dangerous ? 0.16F : 0.11F;
+            float pitch = record.dangerous ? 0.46F : 0.62F;
+            overworld.playSound(null, record.base, SoundEvents.PORTAL_AMBIENT,
+                    SoundSource.AMBIENT, volume, pitch + overworld.getRandom().nextFloat() * 0.08F);
+            if (record.dangerous && overworld.getRandom().nextInt(3) == 0) {
+                overworld.playSound(null, record.base, SoundEvents.SCULK_CLICKING,
+                        SoundSource.AMBIENT, 0.08F, 0.52F);
+            }
         }
     }
 
@@ -513,13 +766,7 @@ final class RiftArenaManager {
                 Entity enemy = run.arena.getEntity(enemyId);
                 if (enemy != null) enemy.discard();
             }
-            if (run.exitPortalBase != null) {
-                for (int dx = -1; dx <= 1; dx++) for (int dy = 0; dy <= 2; dy++) {
-                    BlockPos pos = run.exitPortalBase.offset(dx, dy, 0);
-                    if (run.arena.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get()))
-                        run.arena.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                }
-            }
+            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing);
         } else {
             destination = overworld.getSharedSpawnPos();
         }
@@ -545,14 +792,7 @@ final class RiftArenaManager {
             Entity enemy = run.arena.getEntity(enemyId);
             if (enemy != null) enemy.discard();
         }
-        if (run.exitPortalBase != null) {
-            for (int dx = -1; dx <= 1; dx++) for (int dy = 0; dy <= 2; dy++) {
-                BlockPos pos = run.exitPortalBase.offset(dx, dy, 0);
-                if (run.arena.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get())) {
-                    run.arena.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                }
-            }
-        }
+        if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing);
     }
 
     private static void addBossHeart(LivingDropsEvent event) {
@@ -565,6 +805,10 @@ final class RiftArenaManager {
     }
 
     private static void maybeDropRuby(BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel arenaLevel && arenaLevel.dimension().equals(ARENA_KEY)) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.isCanceled() || event.getPlayer().getAbilities().instabuild) return;
         if (!(event.getLevel() instanceof ServerLevel level) || !level.dimension().equals(Level.OVERWORLD)) return;
         if (event.getPos().getY() > 16) return;
