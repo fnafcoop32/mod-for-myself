@@ -53,7 +53,7 @@ final class RiftPortalBlock extends BaseEntityBlock {
 
     @Override
     public RenderShape getRenderShape(BlockState state) {
-        return state.getValue(CORE) ? RenderShape.INVISIBLE : RenderShape.MODEL;
+        return RenderShape.INVISIBLE;
     }
 
     @Override

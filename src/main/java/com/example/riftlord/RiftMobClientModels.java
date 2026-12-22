@@ -175,4 +175,109 @@ final class RiftMobClientModels {
         }
         @Override public ResourceLocation getTextureLocation(RiftMobs.RiftExecutioner entity) { return TEXTURE; }
     }
+
+    static final class SentinelModel extends HierarchicalModel<RiftMobs.RiftSentinel> {
+        static final ModelLayerLocation LAYER = new ModelLayerLocation(
+                ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "rift_sentinel"), "main");
+        private final ModelPart root;
+        private final ModelPart body;
+        private final ModelPart head;
+        SentinelModel(ModelPart root) {
+            this.root = root;
+            this.body = root.getChild("body");
+            this.head = body.getChild("head");
+        }
+        static LayerDefinition createBodyLayer() {
+            MeshDefinition mesh = new MeshDefinition();
+            PartDefinition root = mesh.getRoot();
+            PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(-5.0F, -20.0F, -3.0F, 10.0F, 20.0F, 6.0F),
+                    PartPose.offset(0.0F, 24.0F, 0.0F));
+            body.addOrReplaceChild("head", CubeListBuilder.create()
+                    .texOffs(32, 0).addBox(-3.5F, -10.0F, -3.5F, 7.0F, 10.0F, 7.0F),
+                    PartPose.offset(0.0F, -20.0F, 0.0F));
+            body.addOrReplaceChild("left_leg", CubeListBuilder.create()
+                    .texOffs(0, 26).addBox(-2.2F, 0.0F, -2.0F, 4.0F, 12.0F, 4.0F),
+                    PartPose.offset(-2.5F, 0.0F, 0.0F));
+            body.addOrReplaceChild("right_leg", CubeListBuilder.create()
+                    .texOffs(16, 26).addBox(-1.8F, 0.0F, -2.0F, 4.0F, 12.0F, 4.0F),
+                    PartPose.offset(2.5F, 0.0F, 0.0F));
+            return LayerDefinition.create(mesh, 64, 64);
+        }
+        @Override public ModelPart root() { return root; }
+        @Override public void setupAnim(RiftMobs.RiftSentinel entity, float limbSwing, float limbSwingAmount,
+                                        float ageInTicks, float netHeadYaw, float headPitch) {
+            head.yRot = netHeadYaw * ((float) Math.PI / 180F);
+            head.xRot = headPitch * ((float) Math.PI / 180F);
+            body.getChild("left_leg").xRot = Mth.cos(limbSwing * 0.55F) * 0.8F * limbSwingAmount;
+            body.getChild("right_leg").xRot = Mth.cos(limbSwing * 0.55F + (float) Math.PI) * 0.8F * limbSwingAmount;
+        }
+    }
+
+    static final class BladeModel extends HierarchicalModel<RiftMobs.FallenBlade> {
+        static final ModelLayerLocation LAYER = new ModelLayerLocation(
+                ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "fallen_blade"), "main");
+        private final ModelPart root;
+        private final ModelPart body;
+        private final ModelPart head;
+        BladeModel(ModelPart root) {
+            this.root = root;
+            this.body = root.getChild("body");
+            this.head = body.getChild("head");
+        }
+        static LayerDefinition createBodyLayer() {
+            MeshDefinition mesh = new MeshDefinition();
+            PartDefinition root = mesh.getRoot();
+            PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(-3.5F, -14.0F, -2.0F, 7.0F, 14.0F, 4.0F),
+                    PartPose.offset(0.0F, 24.0F, 0.0F));
+            body.addOrReplaceChild("head", CubeListBuilder.create()
+                    .texOffs(22, 0).addBox(-3.0F, -7.0F, -3.0F, 6.0F, 7.0F, 6.0F),
+                    PartPose.offset(0.0F, -14.0F, 0.0F));
+            body.addOrReplaceChild("left_arm", CubeListBuilder.create()
+                    .texOffs(0, 18).addBox(-1.5F, -1.0F, -1.5F, 3.0F, 12.0F, 3.0F)
+                    .texOffs(46, 0).addBox(-1.0F, 9.0F, -6.0F, 2.0F, 2.0F, 10.0F),
+                    PartPose.offset(-5.0F, -12.0F, 0.0F));
+            body.addOrReplaceChild("right_arm", CubeListBuilder.create()
+                    .texOffs(12, 18).addBox(-1.5F, -1.0F, -1.5F, 3.0F, 12.0F, 3.0F)
+                    .texOffs(46, 12).addBox(-1.0F, 9.0F, -6.0F, 2.0F, 2.0F, 10.0F),
+                    PartPose.offset(5.0F, -12.0F, 0.0F));
+            body.addOrReplaceChild("left_leg", CubeListBuilder.create()
+                    .texOffs(24, 18).addBox(-1.6F, 0.0F, -1.6F, 3.0F, 10.0F, 3.0F),
+                    PartPose.offset(-2.0F, 0.0F, 0.0F));
+            body.addOrReplaceChild("right_leg", CubeListBuilder.create()
+                    .texOffs(36, 18).addBox(-1.4F, 0.0F, -1.6F, 3.0F, 10.0F, 3.0F),
+                    PartPose.offset(2.0F, 0.0F, 0.0F));
+            return LayerDefinition.create(mesh, 64, 64);
+        }
+        @Override public ModelPart root() { return root; }
+        @Override public void setupAnim(RiftMobs.FallenBlade entity, float limbSwing, float limbSwingAmount,
+                                        float ageInTicks, float netHeadYaw, float headPitch) {
+            head.yRot = netHeadYaw * ((float) Math.PI / 180F);
+            head.xRot = headPitch * ((float) Math.PI / 180F);
+            float swing = Mth.cos(limbSwing * 0.6662F) * limbSwingAmount;
+            body.getChild("left_arm").xRot = swing;
+            body.getChild("right_arm").xRot = -swing;
+            body.getChild("left_leg").xRot = -swing;
+            body.getChild("right_leg").xRot = swing;
+        }
+    }
+
+    static final class SentinelRenderer extends MobRenderer<RiftMobs.RiftSentinel, SentinelModel> {
+        private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+                RiftLord.ID, "textures/entity/rift_executioner.png");
+        SentinelRenderer(EntityRendererProvider.Context context) {
+            super(context, new SentinelModel(context.bakeLayer(SentinelModel.LAYER)), 0.55F);
+        }
+        @Override public ResourceLocation getTextureLocation(RiftMobs.RiftSentinel entity) { return TEXTURE; }
+    }
+
+    static final class BladeRenderer extends MobRenderer<RiftMobs.FallenBlade, BladeModel> {
+        private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+                RiftLord.ID, "textures/entity/rift_mage.png");
+        BladeRenderer(EntityRendererProvider.Context context) {
+            super(context, new BladeModel(context.bakeLayer(BladeModel.LAYER)), 0.4F);
+        }
+        @Override public ResourceLocation getTextureLocation(RiftMobs.FallenBlade entity) { return TEXTURE; }
+    }
 }

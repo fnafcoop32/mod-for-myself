@@ -211,15 +211,10 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         return LayerDefinition.create(mesh, 64, 64);
     }
 
-    private static void resetPart(ModelPart part) {
-        part.xRot = 0.0F;
-        part.yRot = 0.0F;
-        part.zRot = 0.0F;
-        part.x = 0.0F;
-        part.y = 0.0F;
-        part.z = 0.0F;
-        part.getAllParts().forEach(child -> {
-            if (child != part) {
+    private static void bindTo(ModelPart custom, ModelPart playerPart) {
+        custom.copyFrom(playerPart);
+        custom.getAllParts().forEach(child -> {
+            if (child != custom) {
                 child.xRot = 0.0F;
                 child.yRot = 0.0F;
                 child.zRot = 0.0F;
@@ -238,37 +233,28 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
         if (!hasHelmet && !hasChestplate && !hasLeggings && !hasBoots) return;
 
         if (hasHelmet) {
-            poseStack.pushPose();
-            getParentModel().head.translateAndRotate(poseStack);
-            resetPart(headGeometry);
-            resetPart(headGlow);
+            bindTo(headGeometry, getParentModel().head);
+            bindTo(headGlow, getParentModel().head);
             headGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY);
             headGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
                     0x00F000F0, OverlayTexture.NO_OVERLAY);
-            poseStack.popPose();
         }
 
         if (hasChestplate) {
-            float wobble = ageInTicks * 0.075F;
-            leftShard.setPos(-8.0F, -5.0F + Mth.sin(wobble) * 0.45F, -0.5F);
-            leftShard.setRotation(0.16F + Mth.sin(wobble * 0.7F) * 0.10F,
-                    0.18F + Mth.cos(wobble) * 0.18F, -0.28F + Mth.sin(wobble) * 0.12F);
-            rightShard.setPos(8.0F, -4.2F + Mth.cos(wobble * 0.85F) * 0.48F, 0.2F);
-            rightShard.setRotation(-0.18F + Mth.cos(wobble) * 0.10F,
-                    -0.18F + Mth.sin(wobble * 0.9F) * 0.18F, 0.28F - Mth.cos(wobble) * 0.12F);
-            backShard.setPos(0.0F, -7.2F + Mth.sin(wobble * 0.6F + 1.0F) * 0.36F, 4.4F);
-            backShard.setRotation(0.15F, wobble * 0.25F, Mth.sin(wobble * 0.5F) * 0.16F);
+            leftShard.setPos(-6.5F, -2.0F, 0.0F);
+            leftShard.setRotation(0.10F, 0.12F, -0.20F);
+            rightShard.setPos(6.5F, -2.0F, 0.0F);
+            rightShard.setRotation(-0.10F, -0.12F, 0.20F);
+            backShard.setPos(0.0F, -4.0F, 3.2F);
+            backShard.setRotation(0.12F, 0.0F, 0.0F);
 
-            poseStack.pushPose();
-            getParentModel().body.translateAndRotate(poseStack);
-            resetPart(bodyGeometry);
-            resetPart(bodyGlow);
+            bindTo(bodyGeometry, getParentModel().body);
+            bindTo(bodyGlow, getParentModel().body);
             bodyGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY);
             bodyGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
                     0x00F000F0, OverlayTexture.NO_OVERLAY);
-            poseStack.popPose();
         }
 
         if (hasChestplate) {
@@ -286,38 +272,29 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
     }
 
     private void renderArm(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerArm) {
-        poseStack.pushPose();
-        playerArm.translateAndRotate(poseStack);
-        resetPart(armGeometry);
-        resetPart(armGlow);
+        bindTo(armGeometry, playerArm);
+        bindTo(armGlow, playerArm);
         armGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         armGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
                 0x00F000F0, OverlayTexture.NO_OVERLAY);
-        poseStack.popPose();
     }
 
     private void renderLeg(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
-        poseStack.pushPose();
-        playerLeg.translateAndRotate(poseStack);
-        resetPart(legGeometry);
-        resetPart(legGlow);
+        bindTo(legGeometry, playerLeg);
+        bindTo(legGlow, playerLeg);
         legGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         legGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
                 0x00F000F0, OverlayTexture.NO_OVERLAY);
-        poseStack.popPose();
     }
 
     private void renderBoot(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
-        poseStack.pushPose();
-        playerLeg.translateAndRotate(poseStack);
-        resetPart(bootGeometry);
-        resetPart(bootGlow);
+        bindTo(bootGeometry, playerLeg);
+        bindTo(bootGlow, playerLeg);
         bootGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
                 packedLight, OverlayTexture.NO_OVERLAY);
         bootGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
                 0x00F000F0, OverlayTexture.NO_OVERLAY);
-        poseStack.popPose();
     }
 }

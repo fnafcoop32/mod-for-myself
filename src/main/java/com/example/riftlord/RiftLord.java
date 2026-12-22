@@ -110,11 +110,21 @@ public class RiftLord {
     static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftExecutioner>> RIFT_EXECUTIONER = ENTITY_TYPES.register("rift_executioner",
             () -> EntityType.Builder.of(RiftMobs.RiftExecutioner::new, MobCategory.MONSTER)
                     .sized(1.18F, 2.90F).clientTrackingRange(12).build("riftlord:rift_executioner"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftSentinel>> RIFT_SENTINEL = ENTITY_TYPES.register("rift_sentinel",
+            () -> EntityType.Builder.of(RiftMobs.RiftSentinel::new, MobCategory.MONSTER)
+                    .sized(0.95F, 2.85F).clientTrackingRange(12).build("riftlord:rift_sentinel"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.FallenBlade>> FALLEN_BLADE = ENTITY_TYPES.register("fallen_blade",
+            () -> EntityType.Builder.of(RiftMobs.FallenBlade::new, MobCategory.MONSTER)
+                    .sized(0.7F, 1.95F).clientTrackingRange(12).build("riftlord:fallen_blade"));
 
     static final DeferredHolder<Item, Item> RIFT_MAGE_SPAWN_EGG = ITEMS.register("rift_mage_spawn_egg",
             () -> new SpawnEggItem(RIFT_MAGE.get(), 0x4A0A12, 0xE02040, new Item.Properties()));
     static final DeferredHolder<Item, Item> RIFT_EXECUTIONER_SPAWN_EGG = ITEMS.register("rift_executioner_spawn_egg",
             () -> new SpawnEggItem(RIFT_EXECUTIONER.get(), 0x1A0508, 0xC01830, new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_SENTINEL_SPAWN_EGG = ITEMS.register("rift_sentinel_spawn_egg",
+            () -> new SpawnEggItem(RIFT_SENTINEL.get(), 0x2A1018, 0xFF3040, new Item.Properties()));
+    static final DeferredHolder<Item, Item> FALLEN_BLADE_SPAWN_EGG = ITEMS.register("fallen_blade_spawn_egg",
+            () -> new SpawnEggItem(FALLEN_BLADE.get(), 0x180810, 0xFF5060, new Item.Properties()));
 
     static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
 
@@ -136,6 +146,8 @@ public class RiftLord {
                     out.accept(RIFT_CACHE_ITEM.get());
                     out.accept(RIFT_MAGE_SPAWN_EGG.get());
                     out.accept(RIFT_EXECUTIONER_SPAWN_EGG.get());
+                    out.accept(RIFT_SENTINEL_SPAWN_EGG.get());
+                    out.accept(FALLEN_BLADE_SPAWN_EGG.get());
                 })
                 .build());
     }
@@ -149,6 +161,8 @@ public class RiftLord {
         bus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent e) -> {
             e.put(RIFT_MAGE.get(), RiftMobs.RiftMage.createAttributes().build());
             e.put(RIFT_EXECUTIONER.get(), RiftMobs.RiftExecutioner.createAttributes().build());
+            e.put(RIFT_SENTINEL.get(), RiftMobs.RiftSentinel.createAttributes().build());
+            e.put(FALLEN_BLADE.get(), RiftMobs.FallenBlade.createAttributes().build());
         });
         TABS.register(bus);
         bus.addListener((RegisterPayloadHandlersEvent e) -> {

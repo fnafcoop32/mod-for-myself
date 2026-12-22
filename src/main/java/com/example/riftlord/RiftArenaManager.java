@@ -459,16 +459,21 @@ final class RiftArenaManager {
         level.setBlock(center.above(5), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
         level.setBlock(center.above(6), RiftLord.RIFT_CRYSTAL.get().defaultBlockState(), 3);
 
-        // Heavy ring wall and eight high watchtowers around the combat floor.
-        for (int i = 0; i < 160; i++) {
-            double angle = i * Math.PI / 80.0;
-            int x = (int) Math.round(Math.cos(angle) * radius);
-            int z = (int) Math.round(Math.sin(angle) * radius);
-            for (int h = 0; h <= 3; h++) {
-                BlockState wall = h == 0 || h == 3
-                        ? RiftLord.RIFT_BRICK.get().defaultBlockState()
-                        : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
-                level.setBlock(center.offset(x, h, z), wall, 3);
+        // Сплошная толстая кольцевая стена без дыр (2 блока толщины, 8 высоты).
+        int wallSamples = Math.max(360, radius * 12);
+        for (int i = 0; i < wallSamples; i++) {
+            double angle = (Math.PI * 2.0 * i) / wallSamples;
+            for (int thick = 0; thick <= 1; thick++) {
+                int rr = radius - thick;
+                int x = (int) Math.round(Math.cos(angle) * rr);
+                int z = (int) Math.round(Math.sin(angle) * rr);
+                for (int h = 0; h <= 7; h++) {
+                    BlockState wall = (h == 0 || h == 7 || thick == 1)
+                            ? RiftLord.RIFT_BRICK.get().defaultBlockState()
+                            : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+                    if (h == 3 || h == 5) wall = RiftLord.RIFT_RUNE.get().defaultBlockState();
+                    level.setBlock(center.offset(x, h, z), wall, 3);
+                }
             }
         }
         for (int i = 0; i < 8; i++) {
@@ -487,7 +492,7 @@ final class RiftArenaManager {
 
         // Floating ruins hang outside the arena in the void: each has a pointed underside,
         // a broken shrine, red crystal lamps and long chains descending into darkness.
-        for (int i = 0; i < (dangerous ? 12 : 8); i++) buildFloatingArenaIsland(level, center, i, radius);
+        for (int i = 0; i < (dangerous ? 4 : 2); i++) buildFloatingArenaIsland(level, center, i, radius);
 
         BlockPos exitBase = center.offset(0, 0, radius - 3);
         clearPortalCells(level, exitBase, Direction.NORTH);
@@ -623,7 +628,7 @@ final class RiftArenaManager {
         List<EntityType<? extends Mob>> enemyTypes = List.of(
                 EntityType.VINDICATOR, EntityType.PILLAGER, EntityType.WITHER_SKELETON);
         RandomSource random = run.arena.getRandom();
-        int guardianCount = run.dangerous ? 10 + random.nextInt(4) : 5 + random.nextInt(3);
+        int guardianCount = run.dangerous ? 8 + random.nextInt(3) : 4 + random.nextInt(3);
         int innerRing = run.dangerous ? 20 : 13;
         int outerRing = run.dangerous ? 27 : 20;
         for (int i = 0; i < guardianCount; i++) {
@@ -641,11 +646,11 @@ final class RiftArenaManager {
             if (run.arena.addFreshEntity(mob)) run.enemies.add(mob.getUUID());
         }
 
-        int mageCount = run.dangerous ? 3 + random.nextInt(3) : 2 + random.nextInt(4);
+        int mageCount = run.dangerous ? 2 + random.nextInt(2) : 2 + random.nextInt(3);
         for (int i = 0; i < mageCount; i++) {
             RiftMobs.RiftMage mage = RiftLord.RIFT_MAGE.get().create(run.arena);
             if (mage == null) continue;
-            double angle = (Math.PI * 2.0 * i / Math.max(1, mageCount)) + 0.35;
+            double angle = (Math.PI * 2.0 * i / Math.max(1, mageCount)) + 0.4;
             double radius = run.dangerous ? 16.0 + random.nextDouble() * 4.0 : 12.0 + random.nextDouble() * 4.0;
             mage.moveTo(run.center.getX() + Math.cos(angle) * radius, run.center.getY(),
                     run.center.getZ() + Math.sin(angle) * radius, random.nextFloat() * 360.0F, 0.0F);
@@ -655,6 +660,38 @@ final class RiftArenaManager {
             mage.setCustomNameVisible(true);
             mage.addTag("riftlord_rift_guardian");
             if (run.arena.addFreshEntity(mage)) run.enemies.add(mage.getUUID());
+        }
+
+        int sentinelCount = run.dangerous ? 2 : 1;
+        for (int i = 0; i < sentinelCount; i++) {
+            RiftMobs.RiftSentinel sentinel = RiftLord.RIFT_SENTINEL.get().create(run.arena);
+            if (sentinel == null) continue;
+            double angle = Math.PI * 0.5 * i + 1.1;
+            double radius = run.dangerous ? 15.0 : 11.0;
+            sentinel.moveTo(run.center.getX() + Math.cos(angle) * radius, run.center.getY(),
+                    run.center.getZ() + Math.sin(angle) * radius, random.nextFloat() * 360.0F, 0.0F);
+            sentinel.setPersistenceRequired();
+            sentinel.setTarget(player);
+            sentinel.setCustomName(Component.translatable("entity.riftlord.rift_sentinel"));
+            sentinel.setCustomNameVisible(true);
+            sentinel.addTag("riftlord_rift_guardian");
+            if (run.arena.addFreshEntity(sentinel)) run.enemies.add(sentinel.getUUID());
+        }
+
+        int bladeCount = run.dangerous ? 3 + random.nextInt(2) : 2 + random.nextInt(2);
+        for (int i = 0; i < bladeCount; i++) {
+            RiftMobs.FallenBlade blade = RiftLord.FALLEN_BLADE.get().create(run.arena);
+            if (blade == null) continue;
+            double angle = (Math.PI * 2.0 * i / Math.max(1, bladeCount)) + 0.2;
+            double radius = run.dangerous ? 18.0 + random.nextDouble() * 5.0 : 14.0 + random.nextDouble() * 4.0;
+            blade.moveTo(run.center.getX() + Math.cos(angle) * radius, run.center.getY(),
+                    run.center.getZ() + Math.sin(angle) * radius, random.nextFloat() * 360.0F, 0.0F);
+            blade.setPersistenceRequired();
+            blade.setTarget(player);
+            blade.setCustomName(Component.translatable("entity.riftlord.fallen_blade"));
+            blade.setCustomNameVisible(true);
+            blade.addTag("riftlord_rift_guardian");
+            if (run.arena.addFreshEntity(blade)) run.enemies.add(blade.getUUID());
         }
 
         if (run.dangerous) {

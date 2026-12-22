@@ -157,7 +157,6 @@ final class Abilities {
         else if (id == 2) playPose(p, 3);
         switch (id) {
             case 0 -> {
-                // Обычный разрез строго в прицел (без рандомного наклона).
                 launch(level, p, 22, 3.6, 2.4, 0, 12f, true, false);
             }
             case 1 -> {
@@ -165,7 +164,6 @@ final class Abilities {
                 launch(level, p, 26, 3.6, 2.8, 10, 10f, true, false);
             }
             case 2 -> {
-                // Мировой разрез: мощный луч строго в прицел, больше разрушения вверх/вниз.
                 launch(level, p, 160, 8.0, 12.0, 0, 100f, true, true, 0);
             }
             case 3 -> {

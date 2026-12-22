@@ -468,10 +468,14 @@ final class Client {
             e.registerBlockEntityRenderer(RiftLord.RIFT_PORTAL_ENTITY.get(), RiftPortalBlockRenderer::new);
             e.registerEntityRenderer(RiftLord.RIFT_MAGE.get(), RiftMobClientModels.MageRenderer::new);
             e.registerEntityRenderer(RiftLord.RIFT_EXECUTIONER.get(), RiftMobClientModels.ExecutionerRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_SENTINEL.get(), RiftMobClientModels.SentinelRenderer::new);
+            e.registerEntityRenderer(RiftLord.FALLEN_BLADE.get(), RiftMobClientModels.BladeRenderer::new);
         });
         bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions e) -> {
             e.registerLayerDefinition(RiftMobClientModels.MageModel.LAYER, RiftMobClientModels.MageModel::createBodyLayer);
             e.registerLayerDefinition(RiftMobClientModels.ExecutionerModel.LAYER, RiftMobClientModels.ExecutionerModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.SentinelModel.LAYER, RiftMobClientModels.SentinelModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.BladeModel.LAYER, RiftMobClientModels.BladeModel::createBodyLayer);
         });
         bus.addListener(Client::addBloodMonarchLayer);
         NeoForge.EVENT_BUS.addListener(SlashFx::render);

@@ -191,6 +191,112 @@ final class RiftMobs {
         @Override protected net.minecraft.sounds.SoundEvent getDeathSound() { return SoundEvents.RAVAGER_DEATH; }
     }
 
+
+    static final class RiftSentinel extends Monster {
+        private int blinkCooldown = 80;
+
+        RiftSentinel(EntityType<? extends Monster> type, Level level) { super(type, level); }
+
+        static AttributeSupplier.Builder createAttributes() {
+            return Monster.createMonsterAttributes()
+                    .add(Attributes.MAX_HEALTH, 80.0)
+                    .add(Attributes.MOVEMENT_SPEED, 0.18)
+                    .add(Attributes.ARMOR, 10.0)
+                    .add(Attributes.ATTACK_DAMAGE, 9.0)
+                    .add(Attributes.FOLLOW_RANGE, 28.0)
+                    .add(Attributes.KNOCKBACK_RESISTANCE, 0.85);
+        }
+
+        @Override protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.85, true));
+            goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 0.6));
+            goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 16.0F));
+            goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        }
+
+        @Override public void aiStep() {
+            super.aiStep();
+            if (level().isClientSide) return;
+            if (blinkCooldown > 0) blinkCooldown--;
+            LivingEntity target = getTarget();
+            if (target == null || blinkCooldown > 0 || random.nextInt(40) != 0) return;
+            if (distanceTo(target) < 4.0 || distanceTo(target) > 16.0) return;
+            float yaw = target.getYRot() * ((float) Math.PI / 180F);
+            double bx = target.getX() + Mth.sin(yaw) * 2.4;
+            double bz = target.getZ() - Mth.cos(yaw) * 2.4;
+            teleportTo(bx, target.getY(), bz);
+            blinkCooldown = 100 + random.nextInt(40);
+            level().playSound(null, blockPosition(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 0.7F);
+            if (level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.2, getZ(), 24, 0.4, 0.6, 0.4, 0.15);
+            }
+        }
+
+        @Override protected net.minecraft.sounds.SoundEvent getAmbientSound() { return SoundEvents.IRON_GOLEM_STEP; }
+        @Override protected net.minecraft.sounds.SoundEvent getHurtSound(DamageSource source) { return SoundEvents.IRON_GOLEM_HURT; }
+        @Override protected net.minecraft.sounds.SoundEvent getDeathSound() { return SoundEvents.IRON_GOLEM_DEATH; }
+    }
+
+    static final class FallenBlade extends Monster {
+        private int comboStep;
+        private int comboReset;
+        private int dashCooldown;
+
+        FallenBlade(EntityType<? extends Monster> type, Level level) { super(type, level); }
+
+        static AttributeSupplier.Builder createAttributes() {
+            return Monster.createMonsterAttributes()
+                    .add(Attributes.MAX_HEALTH, 36.0)
+                    .add(Attributes.MOVEMENT_SPEED, 0.38)
+                    .add(Attributes.ARMOR, 3.0)
+                    .add(Attributes.ATTACK_DAMAGE, 7.0)
+                    .add(Attributes.FOLLOW_RANGE, 22.0)
+                    .add(Attributes.ATTACK_KNOCKBACK, 0.4);
+        }
+
+        @Override protected void registerGoals() {
+            goalSelector.addGoal(0, new FloatGoal(this));
+            goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.25, true));
+            goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 0.9));
+            goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 14.0F));
+            goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+            targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        }
+
+        @Override public void aiStep() {
+            super.aiStep();
+            if (level().isClientSide) return;
+            if (comboReset > 0 && --comboReset == 0) comboStep = 0;
+            if (dashCooldown > 0) dashCooldown--;
+        }
+
+        @Override public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+            boolean hit = super.doHurtTarget(target);
+            if (!hit || level().isClientSide) return hit;
+            comboStep++;
+            comboReset = 30;
+            if (comboStep >= 3 && dashCooldown <= 0 && target instanceof LivingEntity living) {
+                comboStep = 0;
+                dashCooldown = 50;
+                Vec3 dir = living.position().subtract(position()).normalize();
+                setDeltaMovement(dir.x * 1.35, 0.12, dir.z * 1.35);
+                hasImpulse = true;
+                level().playSound(null, blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.0F, 1.3F);
+                if (level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.SWEEP_ATTACK, getX(), getY() + 1.0, getZ(), 1, 0, 0, 0, 0);
+                    sl.sendParticles(ParticleTypes.CRIMSON_SPORE, getX(), getY() + 1.0, getZ(), 12, 0.3, 0.2, 0.3, 0.02);
+                }
+            }
+            return hit;
+        }
+
+        @Override protected net.minecraft.sounds.SoundEvent getAmbientSound() { return SoundEvents.VEX_AMBIENT; }
+        @Override protected net.minecraft.sounds.SoundEvent getHurtSound(DamageSource source) { return SoundEvents.VEX_HURT; }
+        @Override protected net.minecraft.sounds.SoundEvent getDeathSound() { return SoundEvents.VEX_DEATH; }
+    }
+
     private static double distanceToSegment(Vec3 point, Vec3 start, Vec3 end) {
         Vec3 line = end.subtract(start);
         double length = line.lengthSqr();
