@@ -13,5 +13,7 @@
  "hud.riftlord.slash": "slash",
  "hud.riftlord.double": "double",
  "hud.riftlord.world": "world (hold)",
- "hud.riftlord.domain": "domain"
+ "hud.riftlord.domain": "domain",
+ "key.riftlord.phase": "Phase Rift",
+ "hud.riftlord.phase": "phase"
 }

@@ -13,5 +13,7 @@
  "hud.riftlord.slash": "разрез",
  "hud.riftlord.double": "двойной",
  "hud.riftlord.world": "мировой (удерж.)",
- "hud.riftlord.domain": "территория"
+ "hud.riftlord.domain": "территория",
+ "key.riftlord.phase": "Фазовый разлом",
+ "hud.riftlord.phase": "фаза"
 }

@@ -28,6 +28,9 @@ final class Abilities {
     private static final Map<UUID, Domain> DOMAINS = new HashMap<>();
     private static final Map<UUID, Activation> ACTIVATIONS = new HashMap<>();
     private static final double DOMAIN_RADIUS = CrimsonDimension.RADIUS;
+    private static final Map<UUID, Long> MELEE_READY = new HashMap<>();
+    private record MiniHit(ServerLevel level, UUID owner, int targetId, long dueTick) {}
+    private static final List<MiniHit> MINI_HITS = new ArrayList<>();
     private static final int DOMAIN_ACTIVATION_TICKS = 80; // 4 секунды
     private static final int DOMAIN_DURATION_TICKS = 600;  // 30 секунд после активации
 
@@ -80,6 +83,34 @@ final class Abilities {
         return true;
     }
 
+    static void init() {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) -> miniSlash(e));
+    }
+
+    /** Распространяем анимацию на всех игроков, которые видят владельца способности. */
+    static void playPose(Player player, int animation) {
+        if (!(player.level() instanceof ServerLevel level)) return;
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new PosePayload(player.getId(), animation, level.getGameTime()));
+    }
+
+    private static void miniSlash(net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
+        Player player = event.getEntity();
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || !fullSet(player) || Phase.active(player) || !player.getMainHandItem().isEmpty()) return;
+        if (!(event.getTarget() instanceof LivingEntity target) || target == player || !target.isAlive()) return;
+        long now = level.getGameTime();
+        if (now < MELEE_READY.getOrDefault(player.getUUID(), 0L)) return;
+        MELEE_READY.put(player.getUUID(), now + 6L);
+
+        Vec3 center = target.getBoundingBox().getCenter();
+        Vec3 direction = player.getLookAngle().normalize();
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new MeleeSlashPayload(center, direction));
+        playPose(player, 0); // короткий удар кулаком
+        MINI_HITS.add(new MiniHit(level, player.getUUID(), target.getId(), now + 1L));
+    }
+
     static void use(Player p, int id) {
         if (id == 4) { Phase.use(p); return; }
         if (Phase.active(p)) return;
@@ -99,6 +130,9 @@ final class Abilities {
         }
 
         ready[id] = now + COOLDOWN[id];
+        if (id == 0) playPose(p, 1);
+        else if (id == 1) playPose(p, 2);
+        else if (id == 2) playPose(p, 3);
         switch (id) {
             case 0 -> launch(level, p, 20, 3, 2.6, 0, 10f, true, false);
             case 1 -> {
@@ -500,6 +534,8 @@ final class Abilities {
     }
 
     static void forget(Player p) {
+        MELEE_READY.remove(p.getUUID());
+        MINI_HITS.removeIf(hit -> hit.owner().equals(p.getUUID()));
         Activation activation = ACTIVATIONS.remove(p.getUUID());
         if (activation != null) discardVisuals(activation.visuals);
         Domain domain = DOMAINS.remove(p.getUUID());
@@ -511,6 +547,7 @@ final class Abilities {
     }
 
     static void clearLevel(ServerLevel level) {
+        MINI_HITS.removeIf(hit -> hit.level() == level);
         Iterator<Map.Entry<UUID, Activation>> activations = ACTIVATIONS.entrySet().iterator();
         while (activations.hasNext()) {
             Activation activation = activations.next().getValue();
@@ -542,6 +579,19 @@ final class Abilities {
 
     static void serverTick(net.minecraft.server.MinecraftServer server) {
         fly();
+        Iterator<MiniHit> hits = MINI_HITS.iterator();
+        while (hits.hasNext()) {
+            MiniHit hit = hits.next();
+            if (hit.level().getGameTime() < hit.dueTick()) continue;
+            hits.remove();
+            Player owner = hit.level().getPlayerByUUID(hit.owner());
+            Entity entity = hit.level().getEntity(hit.targetId());
+            if (owner == null || !owner.isAlive() || !fullSet(owner) || Phase.active(owner)
+                    || !(entity instanceof LivingEntity target) || !target.isAlive()) continue;
+            // Половина сердца дополнительного урона: мини-разрез заметен, но не заменяет основные атаки.
+            target.invulnerableTime = 0;
+            target.hurt(hit.level().damageSources().playerAttack(owner), 1.0f);
+        }
         for (ServerLevel level : server.getAllLevels()) Journal.of(level).restoreStep(level, 4000);
     }
 

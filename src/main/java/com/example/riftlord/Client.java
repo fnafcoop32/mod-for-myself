@@ -24,9 +24,25 @@ import java.util.Map;
 
 final class Client {
     private record DomainAnimation(long startTick, Vec3 center) {}
+    private record AbilityAnimation(int animation, long startTick) {}
+    private static final Map<Integer, AbilityAnimation> ABILITY_ANIMATIONS = new HashMap<>();
     private record ActiveDomain(Vec3 center, ResourceLocation dimension, long lastSeenTick, long since) {}
     private static final Map<Integer, DomainAnimation> DOMAIN_ANIMATIONS = new HashMap<>();
     private static final Map<Integer, ActiveDomain> ACTIVE_DOMAINS = new HashMap<>();
+
+    static void abilityPose(PosePayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        ABILITY_ANIMATIONS.put(payload.entityId(), new AbilityAnimation(payload.animation(), payload.serverTick()));
+    }
+
+    private static float abilityTick(int entityId, double partial) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return -1.0f;
+        AbilityAnimation animation = ABILITY_ANIMATIONS.get(entityId);
+        if (animation == null) return -1.0f;
+        return (float) (mc.level.getGameTime() - animation.startTick()) + (float) partial;
+    }
 
     static void domainFx(DomainFxPayload payload) {
         Minecraft mc = Minecraft.getInstance();
@@ -86,6 +102,19 @@ final class Client {
             }
         }
         if (mc.options.getCameraType().isFirstPerson()) return;
+        float phaseTick = abilityTick(mc.player == null ? -1 : mc.player.getId(), event.getPartialTick());
+        AbilityAnimation localAnimation = mc.player == null ? null : ABILITY_ANIMATIONS.get(mc.player.getId());
+        if (localAnimation != null && phaseTick >= 0 && phaseTick < 15) {
+            float p = smooth(phaseTick / 15.0f);
+            if (localAnimation.animation() == 5) {
+                event.setPitch(event.getPitch() - 2.5f * p);
+                event.setYaw(event.getYaw() + 1.8f * (float) Math.sin(p * Math.PI));
+                event.setRoll(event.getRoll() + 0.6f * (float) Math.sin(p * Math.PI));
+            } else if (localAnimation.animation() == 6) {
+                event.setPitch(event.getPitch() + 2.0f * p);
+                event.setRoll(event.getRoll() - 0.7f * (float) Math.sin(p * Math.PI));
+            }
+        }
         float tick = animationTickForLocalPlayer(event.getPartialTick());
         if (tick < 0.0f || tick >= 80.0f) return;
 
@@ -107,6 +136,13 @@ final class Client {
     private static void zoomCamera(ViewportEvent.ComputeFov event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.getCameraType().isFirstPerson()) return;
+        float phaseTick = mc.player == null ? -1.0f : abilityTick(mc.player.getId(), event.getPartialTick());
+        AbilityAnimation localAnimation = mc.player == null ? null : ABILITY_ANIMATIONS.get(mc.player.getId());
+        if (localAnimation != null && phaseTick >= 0 && phaseTick < 15
+                && (localAnimation.animation() == 5 || localAnimation.animation() == 6)) {
+            float amount = Math.sin(Math.PI * phaseTick / 15.0f);
+            event.setFOV(event.getFOV() * (1.0 - 0.035 * amount));
+        }
         float tick = animationTickForLocalPlayer(event.getPartialTick());
         if (tick < 0.0f || tick >= 80.0f) return;
         float approach = smooth(tick / 22.0f);
@@ -133,7 +169,102 @@ final class Client {
         ACTIVE_DOMAINS.values().forEach(a -> DomainRender.draw(m, a.center(), now - a.since() + 80 + partial));
     }
 
-    /** Замах при зарядке и взмах после выпуска мирового разреза, затем позы территории. */
+    private static boolean applyAbilityPose(PlayerModel<?> model, Player player, float partial) {
+        AbilityAnimation animation = ABILITY_ANIMATIONS.get(player.getId());
+        if (animation == null) return false;
+        float age = abilityTick(player.getId(), partial);
+        int duration = switch (animation.animation()) {
+            case 0 -> 6;   // обычный удар кулаком
+            case 1 -> 10;  // разрез
+            case 2 -> 14;  // двойной разрез
+            case 3 -> 30;  // мировой разрез
+            case 5, 6 -> 15; // вход/выход из Изнанки
+            default -> 0;
+        };
+        if (duration == 0) return false;
+        if (age >= duration || age < -1) {
+            ABILITY_ANIMATIONS.remove(player.getId());
+            return false;
+        }
+        float t = Math.max(0.0f, Math.min(1.0f, age / duration));
+        float wind, hit, recover;
+        switch (animation.animation()) {
+            case 0 -> {
+                wind = smooth(t / 0.22f);
+                hit = smooth((t - 0.18f) / 0.28f);
+                recover = smooth((t - 0.48f) / 0.52f);
+                model.rightArm.xRot = -0.25f - 0.95f * wind + 2.45f * hit - 1.25f * recover;
+                model.rightArm.zRot = -0.22f + 0.48f * hit;
+                model.leftArm.xRot = -0.18f;
+                model.body.yRot = -0.20f * hit;
+                model.body.xRot = -0.10f * hit;
+                model.head.yRot += -0.08f * hit;
+            }
+            case 1 -> {
+                wind = smooth(t / 0.34f);
+                hit = smooth((t - 0.28f) / 0.34f);
+                recover = smooth((t - 0.62f) / 0.38f);
+                model.rightArm.xRot = -0.65f - 1.65f * wind + 2.15f * hit - 0.35f * recover;
+                model.rightArm.yRot = -0.10f - 0.50f * hit;
+                model.rightArm.zRot = 0.32f - 0.90f * hit + 0.22f * recover;
+                model.leftArm.xRot = -0.35f - 0.42f * hit;
+                model.body.yRot = -0.48f * wind + 0.85f * hit - 0.20f * recover;
+                model.body.xRot = -0.08f + 0.12f * hit;
+                model.head.yRot += 0.14f * hit;
+            }
+            case 2 -> {
+                float first = smooth(t / 0.42f);
+                float second = smooth((t - 0.42f) / 0.42f);
+                float settle = smooth((t - 0.82f) / 0.18f);
+                model.rightArm.xRot = -0.35f - 1.9f * first + 2.45f * second - 0.25f * settle;
+                model.leftArm.xRot = -0.25f - 0.35f * first - 1.95f * second + 1.15f * settle;
+                model.rightArm.zRot = 0.25f - 0.75f * first;
+                model.leftArm.zRot = -0.18f + 0.85f * second;
+                model.body.yRot = -0.45f * first + 0.90f * second - 0.22f * settle;
+                model.body.xRot = 0.10f * (first + second);
+            }
+            case 3 -> {
+                float gather = smooth(t / 0.35f);
+                float release = smooth((t - 0.34f) / 0.24f);
+                float recoil = smooth((t - 0.64f) / 0.36f);
+                model.rightArm.xRot = -0.25f - 2.15f * gather + 2.55f * release - 0.25f * recoil;
+                model.leftArm.xRot = -0.25f - 2.05f * gather + 2.35f * release - 0.20f * recoil;
+                model.rightArm.zRot = 0.35f - 0.58f * release;
+                model.leftArm.zRot = -0.35f + 0.58f * release;
+                model.body.xRot = -0.18f * gather + 0.30f * release - 0.08f * recoil;
+                model.body.yRot = 0.12f * (float) Math.sin(t * Math.PI * 2.0);
+                model.head.xRot -= 0.12f * gather;
+                model.rightLeg.xRot = -0.08f * release;
+                model.leftLeg.xRot = 0.08f * release;
+            }
+            case 5 -> {
+                float raise = smooth(t / 0.48f);
+                float spread = smooth((t - 0.42f) / 0.58f);
+                model.rightArm.xRot = -0.15f - 2.15f * raise + 0.45f * spread;
+                model.leftArm.xRot = -0.15f - 2.15f * raise + 0.45f * spread;
+                model.rightArm.zRot = -0.22f - 0.58f * spread;
+                model.leftArm.zRot = 0.22f + 0.58f * spread;
+                model.body.xRot = -0.14f * raise + 0.12f * spread;
+                model.head.xRot = -0.10f * raise;
+                model.rightLeg.xRot = 0.08f * spread;
+                model.leftLeg.xRot = 0.08f * spread;
+            }
+            case 6 -> {
+                float drawIn = smooth(t / 0.42f);
+                float returnOut = smooth((t - 0.40f) / 0.60f);
+                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
+                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
+                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
+                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /** Замах при зарядке и синхронизированные позы способностей для всех видимых игроков. */
     static void pose(PlayerModel<?> model, Player player, float partial) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -150,6 +281,15 @@ final class Client {
                 model.rightArm.zRot = 0.35f - 0.8f * p;
                 model.body.yRot = 0.35f - 0.75f * p;
             }
+        }
+        if (applyAbilityPose(model, player, partial)) {
+            model.hat.copyFrom(model.head);
+            model.jacket.copyFrom(model.body);
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
+            model.rightPants.copyFrom(model.rightLeg);
+            model.leftPants.copyFrom(model.leftLeg);
+            return;
         }
         DomainAnimation animation = DOMAIN_ANIMATIONS.get(player.getId());
         if (animation == null) return;
@@ -326,6 +466,7 @@ final class Client {
         PhaseClient.init();
         bus.addListener(Client::addBloodMonarchLayer);
         NeoForge.EVENT_BUS.addListener(SlashFx::render);
+        NeoForge.EVENT_BUS.addListener(MeleeSlashFx::render);
         NeoForge.EVENT_BUS.addListener(Client::animateCamera);
         NeoForge.EVENT_BUS.addListener(Client::zoomCamera);
         NeoForge.EVENT_BUS.addListener(Client::darkenDomainFog);
@@ -338,8 +479,12 @@ final class Client {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) {
                 DOMAIN_ANIMATIONS.clear();
+                ABILITY_ANIMATIONS.clear();
                 ACTIVE_DOMAINS.clear();
             } else {
+                ABILITY_ANIMATIONS.entrySet().removeIf(entry ->
+                        mc.level.getGameTime() - entry.getValue().startTick() > 80L
+                                || mc.level.getGameTime() < entry.getValue().startTick());
                 DOMAIN_ANIMATIONS.entrySet().removeIf(entry ->
                         mc.level.getGameTime() - entry.getValue().startTick() > 80L);
                 ACTIVE_DOMAINS.entrySet().removeIf(entry ->
