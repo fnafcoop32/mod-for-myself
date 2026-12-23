@@ -274,20 +274,20 @@ source = insert_once(
     "boot emissive detail insertion",
 )
 
-# Draw additional emissive markings only in the unused lower half of the 64x64
-# glow atlas. Existing helmet/chest/limb glow UV islands remain untouched.
+# The armor atlas is double-resolution (128x128) while the model uses 64x64
+# UV coordinates. Draw into the corresponding 2x pixel cells so UVs stay aligned.
 if not GEOMETRY.is_file() or not GLOW.is_file():
     raise SystemExit("Blood Monarch geometry or emissive texture is missing.")
 with Image.open(GEOMETRY) as image:
-    if image.size != (64, 64):
-        raise SystemExit(f"Blood Monarch base atlas must be 64x64, got {image.size}.")
+    if image.size != (128, 128):
+        raise SystemExit(f"Blood Monarch base atlas must be 128x128, got {image.size}.")
 with Image.open(GLOW) as image:
-    if image.size != (64, 64):
-        raise SystemExit(f"Blood Monarch glow atlas must be 64x64, got {image.size}.")
+    if image.size != (128, 128):
+        raise SystemExit(f"Blood Monarch glow atlas must be 128x128, got {image.size}.")
     glow = image.convert("RGBA")
 
 draw = ImageDraw.Draw(glow)
-# Small independent UV tiles; each motif is kept inside its own 8x8 cell.
+# Each UV tile is 8x8 model pixels, or 16x16 actual texture pixels.
 tiles = [
     (0, 24, "diamond"), (8, 24, "line"), (16, 24, "rune"), (24, 24, "line"),
     (32, 24, "diamond"), (40, 24, "rune"), (48, 24, "line"), (56, 24, "diamond"),
@@ -296,23 +296,23 @@ tiles = [
 hot = (255, 54, 118, 255)
 bright = (255, 188, 218, 255)
 deep = (166, 10, 58, 255)
-for x, y, style in tiles:
-    # Thin dark-red outer stroke gives the emissive core a defined edge.
-    draw.rectangle((x, y, x + 7, y + 7), outline=deep)
+for u, v, style in tiles:
+    x, y = u * 2, v * 2
+    draw.rectangle((x, y, x + 15, y + 15), outline=deep, width=2)
     if style == "diamond":
         draw.polygon(
-            [(x + 3, y + 1), (x + 6, y + 3), (x + 3, y + 6), (x + 1, y + 3)],
+            [(x + 7, y + 2), (x + 13, y + 7), (x + 7, y + 13), (x + 2, y + 7)],
             fill=hot, outline=bright
         )
-        draw.line((x + 3, y + 2, x + 3, y + 5), fill=bright, width=1)
+        draw.line((x + 7, y + 4, x + 7, y + 11), fill=bright, width=2)
     elif style == "line":
-        draw.line((x + 2, y + 1, x + 2, y + 6), fill=deep, width=3)
-        draw.line((x + 3, y + 1, x + 3, y + 6), fill=hot, width=1)
-        draw.line((x + 4, y + 2, x + 4, y + 5), fill=bright, width=1)
+        draw.line((x + 4, y + 2, x + 4, y + 13), fill=deep, width=5)
+        draw.line((x + 7, y + 2, x + 7, y + 13), fill=hot, width=2)
+        draw.line((x + 10, y + 4, x + 10, y + 11), fill=bright, width=2)
     else:
-        draw.line((x + 1, y + 2, x + 6, y + 2), fill=hot, width=1)
-        draw.line((x + 2, y + 4, x + 5, y + 4), fill=bright, width=1)
-        draw.point((x + 3, y + 6), fill=hot)
+        draw.line((x + 2, y + 4, x + 13, y + 4), fill=hot, width=2)
+        draw.line((x + 4, y + 8, x + 11, y + 8), fill=bright, width=2)
+        draw.point((x + 7, y + 13), fill=hot)
 
 glow.save(GLOW)
 ARMOR.write_text(source, encoding="utf-8")
