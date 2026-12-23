@@ -773,7 +773,10 @@ if "case 7" not in duration_block:
         raise SystemExit("Ability animation duration switch has no safe default insertion point.")
     line_start = duration_block.rfind("\n", 0, default_at) + 1
     duration_block = duration_block[:line_start] + "            case 7 -> 42; // scythe chain-pull\n" + duration_block[line_start:]
-    client = client[:duration_start] + duration_block + client[duration_end:]
+
+
+# Persist both case 8 and case 7 duration entries in one edit.
+client = client[:duration_start] + duration_block + client[duration_end:]
 
 pose_start = client.find("        switch (animation.animation()) {", duration_start + len(duration_block))
 if pose_start < 0:
@@ -1587,6 +1590,11 @@ assert "chaoticSlashPoint(f, s)" in abilities_check and "setInvisible(true)" in 
 assert "resetAttackStrengthTicker()" in abilities_check
 assert "new RiftScytheItem" in lord_check and "ABYSSAL_ARMOR" in lord_check
 assert "ScytheRiftPayload.TYPE" in lord_check
+print("SCYTHE CLIENT AUDIT", {
+    "left_click_empty": "PlayerInteractEvent.LeftClickEmpty" in client_check,
+    "case_7": "case 7" in client_check,
+    "case_8": "case 8" in client_check,
+})
 assert "PlayerInteractEvent.LeftClickEmpty" in client_check and "case 7" in client_check and "case 8" in client_check
 assert (JAVA / "RiftScytheItem.java").is_file()
 assert (JAVA / "ScytheRiftPayload.java").is_file()
