@@ -405,7 +405,7 @@ final class RiftIntroClient {
                                   float volume, float pitch) {
         if (mc.level == null || mc.player == null) return;
         mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                sound, net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
+                sound.value(), net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
     }
 
     private static float cinematicPitch(float tick) {
