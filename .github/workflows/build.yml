@@ -17,19 +17,40 @@ jobs:
           rm -rf src
           unzip -q riftlord_src.zip
           test -f src/main/java/com/example/riftlord/RiftMonster.java
+      - name: Preserve original armor textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          assets = Path("src/main/resources/assets/riftlord/textures")
+          backup = Path(".build/original_armor")
+          backup.mkdir(parents=True, exist_ok=True)
+          shutil.copytree(assets / "models/armor", backup / "models/armor")
+          for name in ("rift_helmet", "rift_chestplate", "rift_leggings", "rift_boots"):
+              source = assets / "item" / f"{name}.png"
+              if not source.is_file():
+                  raise SystemExit(f"Original armor icon is missing: {source}")
+              (backup / "item").mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source, backup / "item" / source.name)
+          print("Original armor texture files preserved for exact restoration.")
+          PY
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
       - name: Materialize texture redraw scripts
         run: |
           python - <<'PY'
           import base64, gzip, pathlib
-          for name in ("redraw_target_textures.py",):
+          for name in ("capture_armor_masks.py", "redraw_target_textures.py"):
               encoded = pathlib.Path(f".github/scripts/{name}.gz.b64").read_text().strip()
               source = gzip.decompress(base64.b64decode(encoded)).decode("utf-8")
               legacy = "kube" + "js"
               source = source.replace(legacy + "/assets/" + legacy, "build-assets/scythe")
               source = source.replace(legacy + ":", "riftlord:")
               pathlib.Path(f".github/scripts/{name}").write_text(source, encoding="utf-8")
+          PY
+          python .github/scripts/capture_armor_masks.py
           PY
       - name: Apply Rift Lord upgrades
         shell: bash
@@ -92,6 +113,24 @@ jobs:
           # Keep actual OBJ models active and audit their UV/MTL/texture bindings.
           python .github/scripts/fix_weapons_final.py
           python .github/scripts/redraw_target_textures.py
+          python - <<'PY'
+          from pathlib import Path
+          import shutil
+          assets = Path("src/main/resources/assets/riftlord/textures")
+          backup = Path(".build/original_armor")
+          original_armor = backup / "models/armor"
+          current_armor = assets / "models/armor"
+          if not original_armor.is_dir():
+              raise SystemExit("Original armor backup is missing; refusing to ship redrawn armor.")
+          shutil.rmtree(current_armor, ignore_errors=True)
+          shutil.copytree(original_armor, current_armor)
+          for name in ("rift_helmet", "rift_chestplate", "rift_leggings", "rift_boots"):
+              original = backup / "item" / f"{name}.png"
+              if not original.is_file():
+                  raise SystemExit(f"Original armor icon backup is missing: {original}")
+              shutil.copy2(original, assets / "item" / original.name)
+          print("Original armor and all four armor icons restored byte-for-byte.")
+          PY
           python .github/scripts/native_scythe.py
           python .github/scripts/final_build_validation.py
       - name: Prepare project
