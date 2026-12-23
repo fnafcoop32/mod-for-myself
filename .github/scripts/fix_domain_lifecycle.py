@@ -167,11 +167,8 @@ if source.count(insert_anchor) != 1:
 source = source.replace(insert_anchor, helper + insert_anchor, 1)
 
 source = source.replace(
-    "    static void clearAllDomains() {
-",
-    "    static void clearAllDomains() {
-        serverClock = 0L;
-",
+    "    static void clearAllDomains() {" + chr(10),
+    "    static void clearAllDomains() {" + chr(10) + "        serverClock = 0L;" + chr(10),
     1
 )
 
