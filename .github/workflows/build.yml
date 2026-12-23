@@ -229,47 +229,7 @@ jobs:
             echo "Gradle build failed (possibly a transient Maven rate limit); retry $((attempt + 1))/4 in 15 seconds."
             sleep 15
           done
-      - name: Assemble KubeJS and Blockbench pack
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf riftlord-pack
-          mkdir -p riftlord-pack/mods riftlord-pack/kubejs/server_scripts riftlord-pack/kubejs/startup_scripts riftlord-pack/kubejs/assets/kubejs riftlord-pack/Blockbench_Source
-          cp mdk/build/libs/*.jar riftlord-pack/mods/
-          curl -fL --retry 3 "https://cdn.modrinth.com/data/umyGl7zF/versions/GDXCpKlp/kubejs-neoforge-2101.7.2-build.381.jar" -o riftlord-pack/mods/kubejs-neoforge-2101.7.2-build.381.jar
-          curl -fL --retry 3 "https://cdn.modrinth.com/data/sk9knFPE/versions/cQ4POTah/rhino-2101.2.7-build.85.jar" -o riftlord-pack/mods/rhino-2101.2.7-build.85.jar
-          curl -fL --retry 3 "https://cdn.modrinth.com/data/iHLDc0eo/versions/uPFbnD32/better-advanced-tooltips-2101.1.0-build.5.jar" -o riftlord-pack/mods/better-advanced-tooltips-2101.1.0-build.5.jar
-          cp kubejs/server_scripts/riftlord_recipes.js riftlord-pack/kubejs/server_scripts/
-          cp kubejs/startup_scripts/riftlord_items.js riftlord-pack/kubejs/startup_scripts/
-          cp -r kubejs/assets/kubejs/. riftlord-pack/kubejs/assets/kubejs/
-          for name in rift_staff rift_kunai; do
-            cp "src/main/resources/assets/riftlord/models/item/$name.obj" riftlord-pack/Blockbench_Source/ || true
-            cp "src/main/resources/assets/riftlord/models/item/$name.mtl" riftlord-pack/Blockbench_Source/ || true
-            cp "src/main/resources/assets/riftlord/models/item/$name.json" riftlord-pack/Blockbench_Source/
-            cp "src/main/resources/assets/riftlord/textures/item/$name.png" riftlord-pack/Blockbench_Source/
-          done
-          name=rift_scythe
-          cp "kubejs/assets/kubejs/models/item/$name.obj" riftlord-pack/Blockbench_Source/ || true
-          cp "kubejs/assets/kubejs/models/item/$name.mtl" riftlord-pack/Blockbench_Source/ || true
-          cp "kubejs/assets/kubejs/models/item/$name.json" riftlord-pack/Blockbench_Source/
-          cp "kubejs/assets/kubejs/textures/item/$name.png" riftlord-pack/Blockbench_Source/
-          cat > riftlord-pack/README.txt <<'EOF'
-          RIFT LORD 1.0.24 - NEOFORGE 1.21.1
-
-          INSTALL:
-          1. Close Minecraft and your launcher.
-          2. Extract this archive into the root folder of your Minecraft instance.
-          3. Merge the included mods/ and kubejs/ folders with the existing ones.
-          4. Launch with NeoForge 1.21.1.
-
-          Weapons (kunai / staff / scythe) use handheld models with fixed grip transforms.
-          EOF
-          (cd riftlord-pack && zip -qr ../riftlord-1.0.24-kubejs-blockbench-pack.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-jar
           path: mdk/build/libs/*.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: riftlord-kubejs-blockbench-pack
-          path: riftlord-1.0.24-kubejs-blockbench-pack.zip
