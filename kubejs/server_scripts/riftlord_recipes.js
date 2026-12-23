@@ -17,5 +17,17 @@ ServerEvents.recipes(event => {
     N: 'riftlord:refined_netherite'
   }).id('riftlord:rift_kunai');
 
+  event.shaped('kubejs:rift_scythe', [
+    ' MR',
+    ' CK',
+    ' N '
+  ], {
+    M: 'riftlord:monarch_metal',
+    R: 'riftlord:refined_netherite',
+    C: 'riftlord:rift_core',
+    K: 'minecraft:crying_obsidian',
+    N: 'minecraft:netherite_ingot'
+  }).id('riftlord:rift_scythe');
+
   console.info('[Rift Lord] KubeJS recipe integration loaded.');
 });
