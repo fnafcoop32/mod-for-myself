@@ -391,8 +391,7 @@ if "StormClient::render" not in client:
         anchor = "NeoForge.EVENT_BUS.addListener(SlashFx::render);"
     if anchor not in client:
         raise SystemExit("Could not find the client render-listener registration point.")
-    client = client.replace(anchor, anchor + "\n        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) ->
-                StormClient.render(event));", 1)
+    client = client.replace(anchor, anchor + "\n        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) -> StormClient.render(event));", 1)
 client_path.write_text(client, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
