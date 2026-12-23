@@ -284,42 +284,37 @@ armor = replace_once(armor,
                     0x00F000F0, OverlayTexture.NO_OVERLAY);""",
     "            renderAttached(poseStack, buffer, packedLight, getParentModel().head, headGeometry, headGlow);",
     "helmet attachment render")
-armor = replace_once(armor,
-    """            bindTo(bodyGeometry, getParentModel().body);
-            bindTo(bodyGlow, getParentModel().body);
-            bodyGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
-                    packedLight, OverlayTexture.NO_OVERLAY);
-            bodyGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
-                    0x00F000F0, OverlayTexture.NO_OVERLAY);""",
-    "            renderAttached(poseStack, buffer, packedLight, getParentModel().body, bodyGeometry, bodyGlow);",
-    "chest attachment render")
-armor = replace_once(armor,
-    """        bindTo(armGeometry, playerArm);
-        bindTo(armGlow, playerArm);
-        armGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
-                packedLight, OverlayTexture.NO_OVERLAY);
-        armGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
-                0x00F000F0, OverlayTexture.NO_OVERLAY);""",
-    "        renderAttached(poseStack, buffer, packedLight, playerArm, armGeometry, armGlow);",
-    "arm attachment render")
-armor = replace_once(armor,
-    """        bindTo(legGeometry, playerLeg);
-        bindTo(legGlow, playerLeg);
-        legGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
-                packedLight, OverlayTexture.NO_OVERLAY);
-        legGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
-                0x00F000F0, OverlayTexture.NO_OVERLAY);""",
-    "        renderAttached(poseStack, buffer, packedLight, playerLeg, legGeometry, legGlow);",
-    "leg attachment render")
-armor = replace_once(armor,
-    """        bindTo(bootGeometry, playerLeg);
-        bindTo(bootGlow, playerLeg);
-        bootGeometry.render(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(GEOMETRY_TEXTURE)),
-                packedLight, OverlayTexture.NO_OVERLAY);
-        bootGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
-                0x00F000F0, OverlayTexture.NO_OVERLAY);""",
-    "        renderAttached(poseStack, buffer, packedLight, playerLeg, bootGeometry, bootGlow);",
-    "boot attachment render")
+body_start = armor.index("        if (hasChestplate) {", armor.index("        if (hasHelmet) {"))
+body_end = armor.index("        if (hasChestplate) {", body_start + 1)
+body_block = armor[body_start:body_end]
+body_pattern = re.compile(
+    r"(?ms)^[ ]{12}bindTo\(bodyGeometry,.*?^[ ]{12}bodyGlow\.render\(.*?;\s*"
+)
+body_block, body_count = body_pattern.subn(
+    "            renderAttached(poseStack, buffer, packedLight, getParentModel().body, bodyGeometry, bodyGlow);\n",
+    body_block, count=1
+)
+if body_count != 1:
+    raise SystemExit(f"chest attachment render: expected one matching block, found {body_count}.")
+armor = armor[:body_start] + body_block + armor[body_end:]
+
+def replace_limb_renderer(source: str, method: str, replacement: str) -> str:
+    pattern = re.compile(rf"(?ms)^    private void {method}\(.*?^    \}}")
+    result, count = pattern.subn(replacement, source, count=1)
+    if count != 1:
+        raise SystemExit(f"{method}: expected one renderer method, found {count}.")
+    return result
+
+armor = replace_limb_renderer(armor, "renderArm", """    private void renderArm(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerArm) {
+        renderAttached(poseStack, buffer, packedLight, playerArm, armGeometry, armGlow);
+    }""")
+armor = replace_limb_renderer(armor, "renderLeg", """    private void renderLeg(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
+        renderAttached(poseStack, buffer, packedLight, playerLeg, legGeometry, legGlow);
+    }""")
+armor = replace_limb_renderer(armor, "renderBoot", """    private void renderBoot(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ModelPart playerLeg) {
+        renderAttached(poseStack, buffer, packedLight, playerLeg, bootGeometry, bootGlow);
+    }""")
+
 if "bindTo(" in armor:
     raise SystemExit("Armor renderer still contains detached bindTo calls.")
 armor_path.write_text(armor, encoding="utf-8")
