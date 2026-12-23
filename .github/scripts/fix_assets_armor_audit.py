@@ -476,7 +476,7 @@ checks = {
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F"],
     "RiftMobs.java": ["LIFETIME_MIN_TICKS = 4 * 60 * 20", "remainingLifetime <= 0", "removeWhenFarAway"],
     "RiftKunaiManager.java": ["targetY = origin.getY()", "COOLDOWN_UNTIL.put(id, now + 100L)"],
-    "BloodMonarchArmorLayer.java": ["anchor.translateAndRotate(poseStack)", "renderAttached(poseStack", "leftShard.setPos"],
+    "BloodMonarchArmorLayer.java": ["anchor.translateAndRotate(poseStack)", "renderAttached(poseStack", "leftShardCore.setPos"],
     "RiftRefineryBlock.java": ["extends FurnaceBlock"],
     "RiftRefineryBlockEntity.java": ["return new FurnaceMenu(id, inventory, this, dataAccess);"],
 }
