@@ -231,7 +231,7 @@ final class RiftIntroClient {
     private static boolean active;
     private static boolean ending;
     private static int ticks;
-    private static int endingTicks = -1;
+    private static int endingTicks = -1;\n    private static int portalRemaining = 0;\n    private static int portalAge = 0;
     private static float introYaw;
     private static float originalPitch;
     private static double riftX;
@@ -283,7 +283,7 @@ final class RiftIntroClient {
             if (active) restore(mc);
             return;
         }
-        if (!active || mc.isPaused()) return;
+        if (mc.isPaused()) return;\n        if (portalRemaining > 0) { portalRemaining--; portalAge++; }\n        if (!active) return;
 
         if (!ending) {
             mc.player.setNoGravity(true);
@@ -447,8 +447,8 @@ if '"RiftIntro.java": [' not in audit:
     "RiftIntroClient.java": [
         "RiftTearVisual.draw",
         "RenderGuiEvent.Post",
-        "CameraType.FIRST_PERSON",
-        "endingTicks",
+        "CameraType.FIRST_PERSON",\n        "portalRemaining > 0",
+        "endingTicks",\n        "portalRemaining = 2400",\n        "visualAge, visualAge, 2400",
         "Rotate the rift plane flat",
     ],
 '''
