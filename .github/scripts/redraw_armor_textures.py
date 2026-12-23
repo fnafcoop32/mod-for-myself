@@ -233,6 +233,20 @@ def armor_icon(name):
         d.line((32, 17, 32, 42), fill=glow, width=3)
         d.line((17, 49, 47, 49), fill=gold, width=2)
         d.polygon([(23, 21), (32, 16), (41, 21), (32, 31)], fill=red, outline=gold)
+    # Subtle forged chips and etched highlights within the silhouette.
+    rng = random.Random(sum(ord(ch) for ch in name) + 71)
+    offsets = (-28, -17, -9, 8, 15, 24)
+    for _ in range(110):
+        x, y = rng.randrange(8, 56), rng.randrange(5, 59)
+        base = im.getpixel((x, y))
+        if base[3] == 0:
+            continue
+        d.point((x, y), fill=(
+            max(0, min(255, base[0] + rng.choice(offsets))),
+            max(0, min(255, base[1] + rng.choice(offsets))),
+            max(0, min(255, base[2] + rng.choice(offsets))),
+            255,
+        ))
     # Highlighted silhouette edges and rivets.
     d.point((17, 18), fill=gold)
     d.point((46, 18), fill=gold)
