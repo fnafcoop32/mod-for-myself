@@ -181,8 +181,14 @@ phase_payload_marker = "PhasePayload.TYPE"
 if lord.count(phase_payload_marker) != 1:
     raise SystemExit(f"Could not uniquely locate Phase payload registration in RiftLord.java: {lord.count(phase_payload_marker)} matches.")
 if "ScytheRiftPayload.TYPE" not in lord:
-    marker_at = lord.find(phase_payload_marker)
-    line_end = lord.find("\n", marker_at)
+    phase_handler_ends = [
+        marker for marker in ("PhaseClient.accept(payload)));", "PhaseClient.accept(payload));")
+        if lord.count(marker) == 1
+    ]
+    if len(phase_handler_ends) != 1:
+        raise SystemExit("Could not uniquely locate the end of PhasePayload handler for scythe visual registration.")
+    handler_end = lord.find(phase_handler_ends[0]) + len(phase_handler_ends[0])
+    line_end = lord.find("\n", handler_end)
     if line_end < 0:
         line_end = len(lord)
     insertion = "\n            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));"
