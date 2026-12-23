@@ -78,13 +78,15 @@ jobs:
           python .github/scripts/setup_blockbench_and_portal.py
           python .github/scripts/repair_weapon_assets.py
           python .github/scripts/enhance_blood_monarch_armor.py
+          # Final override: reliable textures + sword-like hand grip for all three weapons
+          python .github/scripts/fix_weapons_final.py
           python .github/scripts/final_build_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.21/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.22/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -115,38 +117,28 @@ jobs:
           cp kubejs/startup_scripts/riftlord_items.js riftlord-pack/kubejs/startup_scripts/
           cp -r kubejs/assets/kubejs/. riftlord-pack/kubejs/assets/kubejs/
           for name in rift_staff rift_kunai; do
-            cp "src/main/resources/assets/riftlord/models/item/$name.obj" riftlord-pack/Blockbench_Source/
-            cp "src/main/resources/assets/riftlord/models/item/$name.mtl" riftlord-pack/Blockbench_Source/
+            cp "src/main/resources/assets/riftlord/models/item/$name.obj" riftlord-pack/Blockbench_Source/ || true
+            cp "src/main/resources/assets/riftlord/models/item/$name.mtl" riftlord-pack/Blockbench_Source/ || true
             cp "src/main/resources/assets/riftlord/models/item/$name.json" riftlord-pack/Blockbench_Source/
             cp "src/main/resources/assets/riftlord/textures/item/$name.png" riftlord-pack/Blockbench_Source/
           done
           name=rift_scythe
-          cp "kubejs/assets/kubejs/models/item/$name.obj" riftlord-pack/Blockbench_Source/
-          cp "kubejs/assets/kubejs/models/item/$name.mtl" riftlord-pack/Blockbench_Source/
+          cp "kubejs/assets/kubejs/models/item/$name.obj" riftlord-pack/Blockbench_Source/ || true
+          cp "kubejs/assets/kubejs/models/item/$name.mtl" riftlord-pack/Blockbench_Source/ || true
           cp "kubejs/assets/kubejs/models/item/$name.json" riftlord-pack/Blockbench_Source/
           cp "kubejs/assets/kubejs/textures/item/$name.png" riftlord-pack/Blockbench_Source/
           cat > riftlord-pack/README.txt <<'EOF'
-          RIFT LORD 1.0.21 - NEOFORGE 1.21.1
-          
+          RIFT LORD 1.0.22 - NEOFORGE 1.21.1
+
           INSTALL:
           1. Close Minecraft and your launcher.
           2. Extract this archive into the root folder of your Minecraft instance.
           3. Merge the included mods/ and kubejs/ folders with the existing ones.
           4. Launch with NeoForge 1.21.1.
-          
-          The mods folder includes Rift Lord, KubeJS 2101.7.2-build.381,
-          Rhino 2101.2.7-build.85, and Better Advanced Tooltips 2101.1.0-build.5.
-          KubeJS and both dependencies are included so the sample recipe script loads.
-          If KubeJS is not installed, Rift Lord still has its native kunai recipe.
-          
-          BLOCKBENCH:
-          Blockbench_Source contains the editable Wavefront OBJ/MTL meshes and
-          matching textures for Rift Staff, Rift Kunai and Rift Scythe. Import each OBJ into
-          Blockbench as a Generic Model and keep its MTL beside it.
-          Rift Scythe is registered by KubeJS and uses its own 3D OBJ model and texture.
-          The mod uses NeoForge's built-in neoforge:obj model loader.
+
+          Weapons (kunai / staff / scythe) use handheld models with fixed grip transforms.
           EOF
-          (cd riftlord-pack && zip -qr ../riftlord-1.0.21-kubejs-blockbench-pack.zip .)
+          (cd riftlord-pack && zip -qr ../riftlord-1.0.22-kubejs-blockbench-pack.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-jar
@@ -154,4 +146,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-kubejs-blockbench-pack
-          path: riftlord-1.0.21-kubejs-blockbench-pack.zip
+          path: riftlord-1.0.22-kubejs-blockbench-pack.zip
