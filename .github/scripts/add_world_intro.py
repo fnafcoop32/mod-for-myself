@@ -404,7 +404,7 @@ if '"RiftIntro.java": [' not in audit:
         "setNoGravity(true)",
     ],
     "RiftIntroPayload.java": [
-        "riftlord:intro",
+        "ResourceLocation.fromNamespaceAndPath",
         "StreamCodec",
     ],
     "RiftIntroClient.java": [
