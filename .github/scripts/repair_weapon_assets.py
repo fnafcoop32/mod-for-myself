@@ -351,7 +351,7 @@ for name in ("rift_staff", "rift_kunai"):
     remap_existing_obj(name)
     make_atlas(name, TEXTURES / f"{name}.png")
 
-# Generate the native mesh scythe assets in native's resource namespace.
+# Generate the native scythe mesh assets in the mod resource namespace.
 STAGE_MODELS.mkdir(parents=True, exist_ok=True)
 STAGE_TEXTURES.mkdir(parents=True, exist_ok=True)
 scythe_builder = make_scythe()
@@ -428,4 +428,4 @@ for directory, names, texture_dir in (
                 raise SystemExit(f"{name}: texture must use RGBA mode")
 
 print("Weapon asset repair passed: Rift Staff and Rift Kunai now use square 128x128 atlases.")
-print("native mesh Rift Scythe OBJ/MTL mesh and texture generated for native.")
+print("Native Rift Scythe OBJ/MTL mesh and texture generated in the mod namespace.")
