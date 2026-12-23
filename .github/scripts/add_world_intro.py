@@ -72,7 +72,7 @@ final class RiftIntro {
         serverPlayer.teleportTo(level, x, startY, z, yaw, -82.0F);
         serverPlayer.setNoGravity(true);
         serverPlayer.fallDistance = 0.0F;
-        serverPlayer.setDeltaMovement(0.0, -1.45, 0.0);
+        serverPlayer.setDeltaMovement(0.0, -0.22, 0.0);
 
         // A huge, animated rift is drawn locally above the falling player.
         PacketDistributor.sendToPlayer(serverPlayer,
@@ -99,7 +99,11 @@ final class RiftIntro {
 
         // Keep the fall cinematic and straight; vanilla collision still decides
         // when the player reaches the actual terrain.
-        serverPlayer.setDeltaMovement(0.0, -1.45, 0.0);
+        // Accelerate the fall over time so the terrain visibly rushes toward the player.
+        float progress = Math.min(1.0F, age / 72.0F);
+        float eased = progress * progress * (3.0F - 2.0F * progress);
+        double fallSpeed = 0.22 + 1.95 * eased;
+        serverPlayer.setDeltaMovement(0.0, -fallSpeed, 0.0);
 
         if ((age & 1) == 0) {
             double angle = age * 0.24;
@@ -198,7 +202,6 @@ public record RiftIntroPayload(boolean start, float yaw, float pitch,
 
 client = r'''package com.example.riftlord;
 
-import com.mojang.math.Axis;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -206,7 +209,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 /** Local presentation for the first-arrival falling sequence. */
@@ -238,7 +240,7 @@ final class RiftIntroClient {
             riftY = payload.riftY();
             riftZ = payload.riftZ();
             previousCamera = mc.options.getCameraType();
-            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
             if (mc.player != null) {
                 mc.player.setNoGravity(true);
                 mc.player.fallDistance = 0.0F;
@@ -256,7 +258,6 @@ final class RiftIntroClient {
 
     static void init() {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick());
-        NeoForge.EVENT_BUS.addListener(RiftIntroClient::renderPlayer);
         NeoForge.EVENT_BUS.addListener(RiftIntroClient::renderFade);
         NeoForge.EVENT_BUS.addListener(RiftIntroClient::renderRift);
     }
@@ -272,6 +273,9 @@ final class RiftIntroClient {
         if (!ending) {
             mc.player.setNoGravity(true);
             mc.player.fallDistance = 0.0F;
+            // Lock view and horizontal movement for a true first-person cutscene.
+            mc.player.setYRot(introYaw);
+            mc.player.setXRot(-82.0F);
         }
         ticks++;
         if (!ending && ticks > 8 && mc.player.onGround()) beginEnding();
@@ -306,20 +310,10 @@ final class RiftIntroClient {
         float t = ticks + (float) event.getPartialTick();
         float sway = (float) Math.sin(t * 0.11F);
         event.setYaw(introYaw + sway * 1.35F);
-        event.setPitch(-82.0F + (float) Math.sin(t * 0.17F) * 1.25F);
-        event.setRoll((float) Math.sin(t * 0.21F) * 1.2F);
+        event.setPitch(-82.0F);
+        // Only a subtle cinematic roll; mouse input cannot steer the shot.
+        event.setRoll((float) Math.sin(t * 0.12F) * 0.65F);
         return true;
-    }
-
-    private static void renderPlayer(RenderPlayerEvent.Pre event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!active || endingTicks >= 12 || mc.player == null || event.getEntity() != mc.player) return;
-
-        var pose = event.getPoseStack();
-        // Pivot around the torso and turn the model onto its back, facing the rift.
-        pose.translate(0.0, 0.82, 0.0);
-        pose.mulPose(Axis.XP.rotationDegrees(90.0F));
-        pose.translate(0.0, -0.82, 0.0);
     }
 
     private static void renderFade(RenderGuiEvent.Post event) {
@@ -349,7 +343,9 @@ final class RiftIntroClient {
         pose.pushPose();
         pose.translate(-camera.x, -camera.y, -camera.z);
         pose.translate(riftX, riftY, riftZ);
-        pose.scale(4.2F, 5.1F, 1.0F);
+        // Rotate the rift plane flat so it lies horizontally above the player.
+        pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90.0F));
+        pose.scale(4.8F, 4.8F, 1.0F);
         var buffers = mc.renderBuffers().bufferSource();
         RiftTearVisual.draw(pose.last().pose(), buffers, Vec3.ZERO, introYaw,
                 ticks + partial, mc.level.getGameTime() + partial, 4);
@@ -426,9 +422,9 @@ if '"RiftIntro.java": [' not in audit:
     "RiftIntroClient.java": [
         "RiftTearVisual.draw",
         "RenderGuiEvent.Post",
-        "CameraType.THIRD_PERSON_BACK",
+        "CameraType.FIRST_PERSON",
         "endingTicks",
-        "Axis.XP.rotationDegrees",
+        "horizontal above the player",
     ],
 '''
     if audit.count(marker) != 1:
