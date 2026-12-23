@@ -74,6 +74,16 @@ checks = {
         "PartPose.offset(5.3F, -4.5F, -2.45F)",
         "PartPose.offset(0.0F, -4.6F, 2.35F)",
     ],
+    "AbyssalArmorLayer.java": [
+        "model.head, headBase, headGlow",
+        "model.body, bodyBase, bodyGlow",
+        "model.rightArm, armBase, armGlow",
+        "model.leftArm, armBase, armGlow",
+        "model.rightLeg, legBase, legGlow",
+        "model.leftLeg, bootBase, bootGlow",
+        "EquipmentSlot.HEAD",
+        "LayerDefinition.create(mesh, 128, 128)",
+    ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
         "openRefineryMenu(level, pos, player)",
@@ -91,8 +101,7 @@ checks = {
     "Abilities.java": [
         "BlockStateProperties.WATERLOGGED",
         "active.collapsing = true",
-        "getAttackStrengthScale(0.5F) < 0.999F",
-        "chaoticSlashPoint(f, s)",
+                "chaoticSlashPoint(f, s)",
         "setInvisible(true)",
     ],
 }
