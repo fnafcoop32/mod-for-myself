@@ -424,7 +424,7 @@ if '"RiftIntro.java": [' not in audit:
         "RenderGuiEvent.Post",
         "CameraType.FIRST_PERSON",
         "endingTicks",
-        "horizontal above the player",
+        "Rotate the rift plane flat",
     ],
 '''
     if audit.count(marker) != 1:
