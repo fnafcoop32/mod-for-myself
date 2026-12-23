@@ -1815,17 +1815,23 @@ lord_check = (JAVA / "RiftLord.java").read_text(encoding="utf-8")
 client_check = (JAVA / "Client.java").read_text(encoding="utf-8")
 assert "enablePhaseFlight(p, s)" in phase_check and "restorePhaseFlight(p, state)" in phase_check
 assert "tickScythePulls();" in abilities_check and "stopOnCollision = true" in abilities_check
-assert "getAttackStrengthScale(0.5F) < 0.999F" in abilities_check
+assert "getAttackStrengthScale(0.5F) < 0.999F" not in abilities_check
 assert "chaoticSlashPoint(f, s)" in abilities_check and "setInvisible(true)" in abilities_check
 assert "resetAttackStrengthTicker()" in abilities_check
 assert "new RiftScytheItem" in lord_check and "ABYSSAL_ARMOR" in lord_check
 assert "ScytheRiftPayload.TYPE" in lord_check
 print("SCYTHE CLIENT AUDIT", {
-    "left_click_empty": "PlayerInteractEvent.LeftClickEmpty" in client_check,
+    "attack_mapping_intercept": "InteractionKeyMappingTriggered" in client_check,
+    "full_charge_gate": "getAttackStrengthScale(0.0F) < 0.999F" in client_check,
     "case_7": "case 7" in client_check,
     "case_8": "case 8" in client_check,
 })
-assert "PlayerInteractEvent.LeftClickEmpty" in client_check and "case 7" in client_check and "case 8" in client_check
+assert "InteractionKeyMappingTriggered" in client_check
+assert "getAttackStrengthScale(0.0F) < 0.999F" in client_check and "case 7" in client_check and "case 8" in client_check
+armor_check = (JAVA / "AbyssalArmorLayer.java").read_text(encoding="utf-8")
+assert "BloodMonarchArmorLayer" not in armor_check
+assert "model.rightArm, armBase, armGlow" in armor_check
+assert "model.leftArm, armBase, armGlow" in armor_check
 assert (JAVA / "RiftScytheItem.java").is_file()
 assert (JAVA / "ScytheRiftPayload.java").is_file()
 assert (JAVA / "ScytheRiftClient.java").is_file()
