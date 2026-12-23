@@ -113,6 +113,70 @@ final class RiftScytheItem extends SwordItem {
 
 lord_path = JAVA / "RiftLord.java"
 lord = lord_path.read_text(encoding="utf-8")
+
+# Retain the native scythe registry ID, but give its existing item sword attributes.
+lord = replace_once(
+    lord,
+    """    static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 3, ArmorItem.Type.CHESTPLATE, 8,
+                   ArmorItem.Type.LEGGINGS, 6, ArmorItem.Type.BOOTS, 3),
+            15, SoundEvents.ARMOR_EQUIP_NETHERITE, () -> Ingredient.of(Items.NETHERITE_INGOT),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
+            3f, 0.1f));""",
+    """    static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 3, ArmorItem.Type.CHESTPLATE, 8,
+                   ArmorItem.Type.LEGGINGS, 6, ArmorItem.Type.BOOTS, 3),
+            15, SoundEvents.ARMOR_EQUIP_NETHERITE, () -> Ingredient.of(Items.NETHERITE_INGOT),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
+            3f, 0.1f));
+
+    // Separate mid-game cosmetic armor set. It has no set bonus or ability.
+    static final Holder<ArmorMaterial> ABYSSAL = MATERIALS.register("abyssal", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 2, ArmorItem.Type.CHESTPLATE, 6,
+                   ArmorItem.Type.LEGGINGS, 5, ArmorItem.Type.BOOTS, 2),
+            14, SoundEvents.ARMOR_EQUIP_IRON, () -> Ingredient.of(Items.AMETHYST_SHARD),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "abyssal"))),
+            0.0f, 0.0f));""",
+    "Abyssal armor material"
+)
+lord = replace_once(
+    lord,
+    """    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);""",
+    """    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);
+
+    static DeferredHolder<Item, ArmorItem> abyssalArmor(String name, ArmorItem.Type type) {
+        return ITEMS.register(name, () -> new ArmorItem(ABYSSAL, type,
+                new Item.Properties().durability(type.getDurability(18))));
+    }
+
+    static final List<DeferredHolder<Item, ArmorItem>> ABYSSAL_ARMOR = List.of(
+            abyssalArmor("abyssal_chestplate", ArmorItem.Type.CHESTPLATE),
+            abyssalArmor("abyssal_leggings", ArmorItem.Type.LEGGINGS),
+            abyssalArmor("abyssal_boots", ArmorItem.Type.BOOTS));
+    static final DeferredHolder<Item, ArmorItem> ABYSSAL_HELMET =
+            abyssalArmor("abyssal_helmet", ArmorItem.Type.HELMET);""",
+    "Abyssal armor item registration"
+)
+lord = replace_once(
+    lord,
+    """    static final DeferredHolder<Item, Item> RIFT_SCYTHE = ITEMS.register("rift_scythe",
+            () -> new Item(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));""",
+    """    static final DeferredHolder<Item, RiftScytheItem> RIFT_SCYTHE = ITEMS.register("rift_scythe",
+            () -> new RiftScytheItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));""",
+    "Rift Scythe sword registration"
+)
+lord = replace_once(
+    lord,
+    """                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));""",
+    """                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));
+                    out.accept(ABYSSAL_HELMET.get());
+                    ABYSSAL_ARMOR.forEach(a -> out.accept(a.get()));""",
+    "Abyssal armor creative tab"
+)
 phase_payload_marker = "PhasePayload.TYPE"
 if lord.count(phase_payload_marker) != 1:
     raise SystemExit(f"Could not uniquely locate Phase payload registration in RiftLord.java: {lord.count(phase_payload_marker)} matches.")
