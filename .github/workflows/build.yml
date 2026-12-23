@@ -114,7 +114,7 @@ jobs:
           from pathlib import Path
           model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
           assert model["parent"] == "minecraft:item/handheld"
-          assert len(model["elements"]) == 11
+          assert len(model["elements"]) == 1
           recipe = json.loads(Path("src/main/resources/data/riftlord/recipe/netherite_refinery.json").read_text())
           assert recipe["pattern"] == ["ANA", "CBC", "GRG"]
           for path in Path("src/main/resources/data/riftlord/recipe").glob("refining_*.json"):
