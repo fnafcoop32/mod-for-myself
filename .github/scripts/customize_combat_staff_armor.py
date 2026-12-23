@@ -422,8 +422,8 @@ def make_metal_atlas(path: Path, size: tuple[int, int], geometry: bool) -> None:
     image.save(path)
 
 
-def make_glow_atlas(path: Path) -> None:
-    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+def make_glow_atlas(path: Path, size: tuple[int, int] = (64, 64)) -> None:
+    image = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     bright = (255, 45, 88, 255)
     mid = (190, 18, 58, 220)
@@ -449,7 +449,7 @@ def make_glow_atlas(path: Path) -> None:
 
 
 make_metal_atlas(assets / "blood_monarch_geometry.png", (64, 64), True)
-make_glow_atlas(assets / "blood_monarch_geometry_glow.png")
+make_glow_atlas(assets / "blood_monarch_geometry_glow.png", (64, 64))
 
 # Standard ArmorMaterial textures stay 3D around the body, but now share the
 # same black-red metal finish as the custom plates instead of the old mismatched skin.
