@@ -302,7 +302,7 @@ final class RiftKunaiProjectileRenderer extends EntityRenderer<RiftKunaiProjecti
         direction = direction.normalize();
         Vector3f forward = new Vector3f((float) direction.x, (float) direction.y, (float) direction.z);
         Quaternionf alignment = new Quaternionf().rotationTo(
-                0.0F, -1.0F, 0.0F, forward.x, forward.y, forward.z);
+                0.0F, 1.0F, 0.0F, forward.x, forward.y, forward.z);
 
         float age = entity.tickCount + partialTick;
         poseStack.pushPose();
