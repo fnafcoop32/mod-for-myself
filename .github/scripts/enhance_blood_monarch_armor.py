@@ -274,24 +274,6 @@ source = insert_once(
     "boot emissive detail insertion",
 )
 
-# Give the levitating shoulder shards a restrained idle motion.
-old_motion = """            leftShard.setPos(-6.5F, -2.0F, 0.0F);
-            leftShard.setRotation(0.10F, 0.12F, -0.20F);
-            rightShard.setPos(6.5F, -2.0F, 0.0F);
-            rightShard.setRotation(-0.10F, -0.12F, 0.20F);
-            backShard.setPos(0.0F, -4.0F, 3.2F);
-            backShard.setRotation(0.12F, 0.0F, 0.0F);"""
-new_motion = """            float shardWave = Mth.sin(ageInTicks * 0.075F);
-            leftShard.setPos(-6.5F, -2.0F + shardWave * 0.16F, 0.0F);
-            leftShard.setRotation(0.10F + shardWave * 0.035F, 0.12F + shardWave * 0.08F, -0.20F);
-            rightShard.setPos(6.5F, -2.0F - shardWave * 0.16F, 0.0F);
-            rightShard.setRotation(-0.10F - shardWave * 0.035F, -0.12F - shardWave * 0.08F, 0.20F);
-            backShard.setPos(0.0F, -4.0F + shardWave * 0.10F, 3.2F);
-            backShard.setRotation(0.12F, shardWave * 0.04F, 0.0F);"""
-if source.count(old_motion) != 1:
-    raise SystemExit("Could not locate exact shoulder shard animation block.")
-source = source.replace(old_motion, new_motion, 1)
-
 # Draw additional emissive markings only in the unused lower half of the 64x64
 # glow atlas. Existing helmet/chest/limb glow UV islands remain untouched.
 if not GEOMETRY.is_file() or not GLOW.is_file():
