@@ -1005,13 +1005,13 @@ slash_fx = replace_once(
     "            Vec3 center = fx.start().add(f.scale(dist));",
     """            double chaosPhase = (Math.sin(fx.start().x * 11.7 + fx.start().y * 7.9 + fx.start().z * 5.3)
                     * 0.5 + 0.5) * Math.PI * 2.0;
-            Vec3 up = f.cross(side).normalize();
+            Vec3 slashUp = f.cross(side).normalize();
             double lateral = Math.sin(dist * 0.58 + chaosPhase) * 0.78
                     + Math.sin(dist * 1.31 - chaosPhase * 1.7) * 0.24;
             double vertical = Math.sin(dist * 0.83 + chaosPhase * 0.63) * 0.36
                     + Math.cos(dist * 1.73 - chaosPhase) * 0.13;
             Vec3 center = fx.start().add(f.scale(dist));
-            if (fx.tilt() == 99) center = center.add(side.scale(lateral)).add(up.scale(vertical));""",
+            if (fx.tilt() == 99) center = center.add(side.scale(lateral)).add(slashUp.scale(vertical));""",
     "scythe slash visual path"
 )
 slash_fx = replace_once(
