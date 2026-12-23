@@ -354,8 +354,8 @@ elements = [
     cube([7.1, 0.0, 7.1], [8.9, 14.2, 8.9], (0, 14, 2, 14)),
     # Grip and two thin metal collars.
     cube([6.7, 2.2, 6.7], [9.3, 5.2, 9.3], (16, 14, 2, 3)),
-    cube([6.35, 4.6, 6.35], [9.65, 5.2, 9.65], (22, 14, 3, 1)),
-    cube([6.5, 0.0, 6.5], [9.5, 1.0, 9.5], (22, 16, 3, 1)),
+    cube([6.35, 4.6, 6.35], [9.65, 5.2, 9.65], (20, 14, 2, 1)),
+    cube([6.5, 0.0, 6.5], [9.5, 1.0, 9.5], (28, 16, 1, 1)),
     # Compact head housing with a distinct central crystal.
     cube([5.0, 13.0, 5.0], [11.0, 16.8, 11.0], (0, 0, 6, 4)),
     cube([6.4, 15.0, 6.4], [9.6, 21.0, 9.6], (0, 4, 3, 6),
@@ -370,7 +370,7 @@ elements = [
     cube([7.35, 14.0, 9.3], [8.65, 15.5, 13.2], (10, 11, 2, 2),
          {"angle": -25, "axis": "x", "origin": [8.0, 14.75, 11.2]}),
     # A thin upper spike completes the silhouette.
-    cube([7.25, 18.0, 7.25], [8.75, 23.0, 8.75], (26, 14, 2, 5),
+    cube([7.25, 18.0, 7.25], [8.75, 23.0, 8.75], (24, 14, 2, 5),
          {"angle": 45, "axis": "y", "origin": [8.0, 20.5, 8.0]}),
 ]
 
@@ -448,6 +448,11 @@ for x0 in (0, 4, 8, 10):
     draw.rectangle((x0, 11, x0 + (3 if x0 < 8 else 1), 12), fill=steel)
     draw.line((x0, 11, x0 + (3 if x0 < 8 else 1), 11), fill=red_hi)
     draw.point((x0, 12), fill=gold)
+# The top spike's four side faces use this bright narrow strip.
+draw.rectangle((24, 14, 31, 18), fill=steel)
+draw.line((24, 14, 31, 14), fill=gold)
+draw.line((27, 15, 27, 18), fill=red_hi, width=2)
+draw.point((27, 15), fill=red_hot)
 atlas.save(staff_texture)
 
 
@@ -502,4 +507,8 @@ assert "IMPACT_RADIUS = 4.5" in staff_source
 assert "diagonalA" in storm and "tip.add(0.0, -0.10, 0.0)" in storm
 assert len(model["elements"]) == 11
 assert staff_texture.exists()
+for element in model["elements"]:
+    for face in element["faces"].values():
+        assert max(face["uv"][0], face["uv"][2]) <= 32
+        assert max(face["uv"][1], face["uv"][3]) <= 32
 print("Rift Lord combat, X-rift, vertical lances, slim staff model and impact area applied; original armor restored.")
