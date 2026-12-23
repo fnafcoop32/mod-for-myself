@@ -214,4 +214,4 @@ if errors:
         print("BUILD AUDIT ERROR: " + error)
     raise SystemExit(1)
 
-print(f"Final source audit passed: {len(checks)} Java files and {len(required_resources)} resources checked. KubeJS is not required.")
+print(f"Final source audit passed: {len(checks)} Java files and {len(required_resources)} resources checked. No external item loader is required.")
