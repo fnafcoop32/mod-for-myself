@@ -437,7 +437,7 @@ abilities = replace_once(
 
                 Mob target = pull.level.getEntitiesOfClass(Mob.class,
                                 new net.minecraft.world.phys.AABB(from, to).inflate(0.9, 0.85, 0.9),
-                                mob -> mob != pull.owner && mob.isAlive() && !mob.isAlliedTo(pull.owner))
+                                mob -> mob.isAlive() && !mob.isAlliedTo(pull.owner))
                         .stream()
                         .filter(mob -> from.distanceTo(mob.getBoundingBox().getCenter()) <= blockDistance + 0.15)
                         .min(Comparator.comparingDouble(mob -> from.distanceToSqr(mob.getBoundingBox().getCenter())))
@@ -676,7 +676,7 @@ if duration_end < 0:
     raise SystemExit("Ability animation duration switch is not closed.")
 duration_end += len("        };")
 duration_block = client[duration_start:duration_end]
-if "case 7 -> 42;" not in duration_block:
+if "case 7" not in duration_block:
     default_at = duration_block.find("default -> 0;")
     if default_at < 0:
         raise SystemExit("Ability animation duration switch has no safe default insertion point.")
