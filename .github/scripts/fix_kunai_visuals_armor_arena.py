@@ -523,7 +523,7 @@ if "RiftKunaiProjectileRenderer::new" not in client:
     raise SystemExit("Client does not register the direction-aligned kunai renderer.")
 if "RiftTearVisual.draw" not in renderer_java or "spawnFlightEffects" not in projectile:
     raise SystemExit("Kunai Phase effects are missing.")
-if "ARENA_RADIUS = 40" not in arena or "dangerous ? 52" not in arena:
+if "ARENA_RADIUS = 36" not in arena or "dangerous ? 48" not in arena:
     raise SystemExit("Arena radius upgrade did not apply.")
 
 print("Rift visual upgrade applied: 3D weapon models, directional projectile, Phase-like rift effects,")
