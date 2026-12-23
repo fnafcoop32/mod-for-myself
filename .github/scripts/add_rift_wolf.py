@@ -468,6 +468,9 @@ models.mkdir(parents=True, exist_ok=True)
     "parent": "minecraft:item/generated",
     "textures": {"layer0": "riftlord:item/rift_wolf_call"}
 }, indent=2), encoding="utf-8")
+(models / "rift_wolf_spawn_egg.json").write_text(json.dumps({
+    "parent": "minecraft:item/template_spawn_egg"
+}, indent=2), encoding="utf-8")
 
 for locale, entries in {
     "ru_ru": {
