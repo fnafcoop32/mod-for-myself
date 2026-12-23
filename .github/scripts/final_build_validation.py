@@ -38,15 +38,21 @@ checks = {
         "spawnFlightEffects",
         "ParticleTypes.REVERSE_PORTAL",
     ],
-    "RiftKunaiProjectileRenderer.java",
-    "StormClient.java": [
+    "RiftKunaiProjectileRenderer.java": [
         "RiftTearVisual.draw",
         "rotationTo",
         "0.0F, 1.0F, 0.0F, forward.x",
         "ItemDisplayContext.GROUND",
+        "boolean embedded",
+    ],
+    "StormClient.java": [
+        "diagonalA",
+        "BEAM_SCALE = 2.5",
     ],
     "RiftKunaiManager.java": [
-        "targetY = origin.getY()",
+        "MARK_TARGETS",
+        "Long.MAX_VALUE",
+        "behindPoint(LivingEntity target)",
         "player.getServer().overworld().getGameTime()",
         "long now = server.overworld().getGameTime()",
         "now >= entry.getValue()",
@@ -74,10 +80,6 @@ checks = {
         "IMPACT_RADIUS = 4.5",
         "surfacePoint(storm, victim.getX(), victim.getZ())",
     ],
-    "StormClient.java": [
-        "diagonalA",
-        "BEAM_SCALE = 2.5",
-    ],
     "Abilities.java": [
         "BlockStateProperties.WATERLOGGED",
         "active.collapsing = true",
@@ -98,6 +100,7 @@ for filename, required in checks.items():
 required_files = [
     "RiftKunaiProjectile.java",
     "RiftKunaiProjectileRenderer.java",
+    "StormClient.java",
     "RiftKunaiManager.java",
     "RiftStalkerManager.java",
     "RiftStaff.java",
