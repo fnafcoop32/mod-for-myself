@@ -180,10 +180,10 @@ def main():
 
     item_path = STAGE_ITEMS / "rift_scythe.json"
     if not item_path.is_file():
-        raise SystemExit("native scythe Rift Scythe item definition is missing.")
+        raise SystemExit("Native Rift Scythe item definition is missing.")
     item = json.loads(item_path.read_text(encoding="utf-8"))
     if item.get("model", {}).get("model") != "riftlord:item/rift_scythe":
-        raise SystemExit("native scythe Rift Scythe item definition points to the wrong model.")
+        raise SystemExit("Native Rift Scythe item definition points to the wrong model.")
 
     # Verify native OBJ sources exist and are nontrivial, rather than leaving dummy mesh files.
     for directory, name in ((MODELS, "rift_kunai"), (MODELS, "rift_staff"), (STAGE_MODELS, "rift_scythe")):
