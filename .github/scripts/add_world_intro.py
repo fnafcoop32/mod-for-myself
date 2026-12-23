@@ -94,7 +94,7 @@ final class RiftIntro {
         float yaw = data.getFloat(YAW);
         serverPlayer.setNoGravity(true);
         serverPlayer.setYRot(yaw);
-        serverPlayer.setXRot(-82.0F);
+        serverPlayer.setXRot(cinematicPitch(age));
         serverPlayer.fallDistance = 0.0F;
 
         // Keep the fall cinematic and straight; vanilla collision still decides
@@ -146,6 +146,21 @@ final class RiftIntro {
 
         PacketDistributor.sendToPlayer(player,
                 new RiftIntroPayload(false, yaw, pitch, 0.0, 0.0, 0.0));
+    }
+
+    private static float cinematicPitch(float tick) {
+        if (tick < 24.0F) return lerp(-82.0F, -58.0F, smooth(tick / 24.0F));
+        if (tick < 62.0F) return lerp(-58.0F, 18.0F, smooth((tick - 24.0F) / 38.0F));
+        return lerp(18.0F, 76.0F, smooth((tick - 62.0F) / 38.0F));
+    }
+
+    private static float smooth(float value) {
+        float x = Math.max(0.0F, Math.min(1.0F, value));
+        return x * x * (3.0F - 2.0F * x);
+    }
+
+    private static float lerp(float from, float to, float amount) {
+        return from + (to - from) * amount;
     }
 
     static void cancelFall(LivingFallEvent event) {
@@ -275,7 +290,7 @@ final class RiftIntroClient {
             mc.player.fallDistance = 0.0F;
             // Lock view and horizontal movement for a true first-person cutscene.
             mc.player.setYRot(introYaw);
-            mc.player.setXRot(-82.0F);
+            mc.player.setXRot(cinematicPitch(ticks));
         }
         ticks++;
         if (!ending && ticks > 8 && mc.player.onGround()) beginEnding();
@@ -308,11 +323,11 @@ final class RiftIntroClient {
     static boolean overrideCamera(net.neoforged.neoforge.client.event.ViewportEvent.ComputeCameraAngles event) {
         if (!active || endingTicks >= 12) return false;
         float t = ticks + (float) event.getPartialTick();
-        float sway = (float) Math.sin(t * 0.11F);
-        event.setYaw(introYaw + sway * 1.35F);
-        event.setPitch(-82.0F);
-        // Only a subtle cinematic roll; mouse input cannot steer the shot.
-        event.setRoll((float) Math.sin(t * 0.12F) * 0.65F);
+        event.setYaw(introYaw);
+        event.setPitch(cinematicPitch(t));
+        // A restrained roll adds movement without letting mouse input steer the shot.
+        float fallProgress = Math.max(0.0F, Math.min(1.0F, t / 90.0F));
+        event.setRoll((float) Math.sin(t * 0.075F) * fallProgress * 1.4F);
         return true;
     }
 
@@ -351,6 +366,16 @@ final class RiftIntroClient {
                 ticks + partial, mc.level.getGameTime() + partial, 4);
         Fx.end(buffers);
         pose.popPose();
+    }
+
+    private static float cinematicPitch(float tick) {
+        if (tick < 24.0F) return lerp(-82.0F, -58.0F, smooth(tick / 24.0F));
+        if (tick < 62.0F) return lerp(-58.0F, 18.0F, smooth((tick - 24.0F) / 38.0F));
+        return lerp(18.0F, 76.0F, smooth((tick - 62.0F) / 38.0F));
+    }
+
+    private static float lerp(float from, float to, float amount) {
+        return from + (to - from) * amount;
     }
 
     private static float smooth(float value) {
