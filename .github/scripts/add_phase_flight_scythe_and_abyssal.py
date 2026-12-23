@@ -659,8 +659,8 @@ if "case 7 -> 42;" not in duration_block:
     default_at = duration_block.find("default -> 0;")
     if default_at < 0:
         raise SystemExit("Ability animation duration switch has no safe default insertion point.")
-    line_start = duration_block.rfind("\\n", 0, default_at) + 1
-    duration_block = duration_block[:line_start] + "            case 7 -> 42; // scythe chain-pull\\n" + duration_block[line_start:]
+    line_start = duration_block.rfind("\n", 0, default_at) + 1
+    duration_block = duration_block[:line_start] + "            case 7 -> 42; // scythe chain-pull\n" + duration_block[line_start:]
     client = client[:duration_start] + duration_block + client[duration_end:]
 
 pose_start = client.find("        switch (animation.animation()) {", duration_start + len(duration_block))
@@ -674,7 +674,7 @@ if "case 7 -> {" not in pose_block:
     default_at = pose_block.rfind("default ->")
     if default_at < 0:
         raise SystemExit("Ability animation pose switch has no safe default insertion point.")
-    line_start = pose_block.rfind("\\n", 0, default_at) + 1
+    line_start = pose_block.rfind("\n", 0, default_at) + 1
     pose = """            case 7 -> {
                 float brace = smooth(t / 0.22f);
                 float pull = smooth((t - 0.18f) / 0.42f);
