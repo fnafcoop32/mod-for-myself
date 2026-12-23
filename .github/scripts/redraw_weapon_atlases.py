@@ -2,86 +2,43 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path("src/main/resources/assets/riftlord/textures/item")
-# The OBJ files use five explicit UV strips, one per material:
-# steel 0-.2, obsidian .2-.4, crimson .4-.6, gold .6-.8, crystal .8-1.
-# Keep the atlas layout exact; use restrained, readable pixel-art surfaces.
 PALETTES = {
-    "rift_kunai": [
-        ((22, 27, 38), (111, 126, 145), (220, 229, 239)),
-        ((8, 8, 15), (35, 29, 43), (83, 68, 96)),
-        ((31, 5, 16), (133, 13, 43), (244, 45, 77)),
-        ((37, 23, 12), (139, 94, 38), (226, 184, 104)),
-        ((23, 8, 30), (99, 34, 91), (222, 105, 166)),
-    ],
-    "rift_staff": [
-        ((25, 30, 40), (105, 120, 139), (207, 220, 232)),
-        ((7, 7, 13), (31, 26, 39), (73, 62, 86)),
-        ((29, 4, 14), (120, 10, 39), (225, 34, 69)),
-        ((33, 22, 12), (127, 86, 35), (213, 171, 91)),
-        ((20, 8, 28), (85, 29, 83), (196, 81, 151)),
-    ],
-    "rift_scythe": [
-        ((20, 27, 39), (100, 119, 142), (224, 232, 241)),
-        ((6, 7, 14), (29, 25, 40), (80, 68, 99)),
-        ((34, 3, 15), (145, 8, 43), (255, 43, 82)),
-        ((35, 21, 11), (132, 87, 34), (224, 177, 88)),
-        ((24, 7, 31), (99, 29, 91), (222, 90, 173)),
-    ],
+ "rift_kunai":[((48,57,75),(151,174,202),(245,250,255)),((30,20,43),(91,63,112),(174,125,190)),((75,4,25),(211,13,61),(255,104,145)),((78,43,13),(194,130,39),(255,224,135)),((57,16,75),(167,57,143),(255,194,242))],
+ "rift_staff":[((43,56,76),(139,165,195),(239,248,255)),((26,19,40),(83,59,105),(164,121,190)),((67,3,25),(194,9,56),(255,94,139)),((73,40,13),(181,119,36),(255,215,125)),((49,14,72),(151,48,137),(250,181,239))],
+ "rift_scythe":[((45,59,81),(153,177,208),(250,253,255)),((27,18,43),(91,61,117),(179,126,201)),((83,2,27),(220,8,63),(255,112,150)),((83,43,12),(202,130,35),(255,230,139)),((60,15,81),(173,55,151),(255,201,246))]
 }
-
-def mix(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
-
-def make_atlas(name, palette):
-    im = Image.new("RGBA", (128, 128), (12, 10, 16, 255))
-    d = ImageDraw.Draw(im)
-    for idx, (dark, mid, light) in enumerate(palette):
-        x0 = round(idx * 128 / 5)
-        x1 = round((idx + 1) * 128 / 5) - 1
-        # Flat metal base with a narrow, consistent highlight.
-        for y in range(128):
-            t = 0.48 + 0.42 * (y % 32) / 31
-            row = mix(dark, mid, t)
-            for x in range(x0, x1 + 1):
-                edge = min(x - x0, x1 - x)
-                if edge == 0:
-                    c = tuple(max(0, v - 10) for v in dark)
-                elif edge == 1:
-                    c = mid
-                elif edge == 2:
-                    c = mix(mid, light, 0.25)
-                else:
-                    c = row
-                im.putpixel((x, y), c + (255,))
-        # Very restrained material markers; all remain inside their UV strip.
-        cx = (x0 + x1) // 2
-        if idx == 0:  # steel edge / bevel
-            d.line((x0 + 4, 0, x0 + 4, 127), fill=light + (255,), width=1)
-            d.line((x1 - 4, 0, x1 - 4, 127), fill=dark + (255,), width=2)
-            for y in range(8, 128, 32):
-                d.line((x0 + 6, y, cx, y + 4, x1 - 6, y), fill=light + (180,), width=1)
-        elif idx == 1:  # matte obsidian
-            for y in range(0, 128, 16):
-                d.line((x0 + 4, y, x1 - 4, y), fill=light + (170,), width=1)
-            d.line((cx - 2, 0, cx - 2, 127), fill=mid + (255,), width=2)
-        elif idx == 2:  # single crimson inlay
-            d.line((cx, 0, cx, 127), fill=dark + (255,), width=5)
-            d.line((cx, 0, cx, 127), fill=mid + (255,), width=5)
-            d.line((cx, 0, cx, 127), fill=light + (255,), width=2)
-            for y in range(12, 128, 32):
-                d.rectangle((cx - 2, y, cx + 2, y + 3), fill=light + (255,))
-        elif idx == 3:  # simple antique-gold trim
-            d.line((x0 + 4, 0, x0 + 4, 127), fill=light + (255,), width=1)
-            d.line((x1 - 4, 0, x1 - 4, 127), fill=dark + (255,), width=1)
-            for y in range(8, 128, 32):
-                d.rectangle((cx - 2, y, cx + 2, y + 5), fill=light + (255,))
-        else:  # crystal: clean facets, not noisy runes
-            for y in range(0, 128, 16):
-                d.line((x0 + 5, y + 8, cx, y + 2, x1 - 5, y + 8), fill=light + (210,), width=1)
-                d.line((cx, y + 2, cx, y + 14), fill=mid + (255,), width=1)
-    OUT.mkdir(parents=True, exist_ok=True)
-    im.save(OUT / (name + ".png"))
-
-for weapon, palette in PALETTES.items():
-    make_atlas(weapon, palette)
-    print("Wrote simple UV-safe 128x128 atlas:", weapon)
+def mix(a,b,t): return tuple(round(a[i]+(b[i]-a[i])*t) for i in range(3))
+def make(name,palette):
+ im=Image.new("RGBA",(128,128),(20,12,27,255)); d=ImageDraw.Draw(im)
+ for idx,(dark,mid,light) in enumerate(palette):
+  x0=round(idx*128/5); x1=round((idx+1)*128/5)-1; cx=(x0+x1)//2
+  for y in range(128):
+   row=mix(dark,mid,0.22+0.70*((y%32)/31))
+   for x in range(x0,x1+1):
+    edge=min(x-x0,x1-x)
+    c=dark if edge==0 else mid if edge==1 else mix(mid,light,0.58) if edge==2 else light if abs(x-cx)<=1 else row
+    im.putpixel((x,y),c+(255,))
+  if idx==0:
+   d.line((x0+4,0,x0+4,127),fill=light+(255,),width=2)
+   for y in range(8,128,24): d.line((x0+6,y,cx,y+5,x1-5,y),fill=light+(230,),width=2)
+  elif idx==1:
+   for y in range(0,128,16): d.line((x0+3,y,x1-3,y),fill=light+(220,),width=2)
+   d.line((cx,0,cx,127),fill=mid+(255,),width=3)
+  elif idx==2:
+   d.line((cx,0,cx,127),fill=light+(255,),width=3)
+   for y in range(8,128,24): d.polygon([(cx,y-5),(cx+5,y),(cx,y+5),(cx-5,y)],fill=(255,225,238,255))
+  elif idx==3:
+   for y in range(8,128,24): d.rectangle((x0+4,y,x1-4,y+3),fill=light+(255,))
+  else:
+   for y in range(0,128,16): d.polygon([(cx,y+1),(x1-4,y+8),(cx,y+15),(x0+4,y+8)],outline=(255,239,255,255),fill=mid+(255,))
+ if name=="rift_kunai": d.line((65,4,78,32,69,65,86,122),fill=(255,255,255,255),width=4)
+ elif name=="rift_staff":
+  for y in (22,57,92): d.line((66,y,77,y-9,88,y+6),fill=(255,235,250,255),width=4)
+ else:
+  d.arc((78,5,125,58),start=15,end=325,fill=(255,236,249,255),width=5); d.line((82,16,104,26,123,20),fill=(255,255,255,255),width=3)
+ path=OUT/(name+".png"); path.parent.mkdir(parents=True,exist_ok=True); im.save(path)
+ with Image.open(path) as check:
+  colors=check.convert("RGB").getcolors(1000000) or []
+  if check.size!=(128,128) or check.mode!="RGBA" or len(colors)<1000 or max(max(rgb) for _,rgb in colors)<240: raise SystemExit(f"{name}: atlas validation failed")
+ print(f"Generated vivid 128x128 atlas: {path}")
+for name,palette in PALETTES.items(): make(name,palette)
