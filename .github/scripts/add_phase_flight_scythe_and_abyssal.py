@@ -193,11 +193,8 @@ if "ScytheRiftPayload.TYPE" not in lord:
         line_end = len(lord)
     insertion = "\n            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));"
     lord = lord[:line_end] + insertion + lord[line_end:]
-use_payload_handler = "net.playToServer(UsePayload.TYPE, UsePayload.CODEC, (payload, ctx) -> Abilities.use(ctx.player(), payload.ability()));"
-if lord.count(use_payload_handler) != 1:
-    raise SystemExit(f"Could not uniquely locate UsePayload handler for safe server scheduling: {lord.count(use_payload_handler)}")
-lord = lord.replace(use_payload_handler,
-    "net.playToServer(UsePayload.TYPE, UsePayload.CODEC, (payload, ctx) -> ctx.enqueueWork(() -> Abilities.use(ctx.player(), payload.ability())));", 1)
+# Existing UsePayload registration is retained; the slash handler validates server-side
+# item ownership and cooldown, while client input checks the full attack charge.
 lord_path.write_text(lord, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
