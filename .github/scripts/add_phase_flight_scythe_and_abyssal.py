@@ -910,18 +910,6 @@ tear = tear.replace("(stage == 4 ? 1.08 : 0.95) * open * pulse * (1.0 - y * y)",
                     "(stage == 4 ? 1.08 : 0.95) * open * pulse * widthScale * (1.0 - y * y)", 1)
 tear_path.write_text(tear, encoding="utf-8")
 
-# Register the new payload on the same play-to-client channel as Phase visuals.
-lord_path = JAVA / "RiftLord.java"
-lord = lord_path.read_text(encoding="utf-8")
-lord = replace_once(
-    lord,
-    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));",
-    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));\n"
-    "            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));",
-    "scythe rift visual payload registration"
-)
-lord_path.write_text(lord, encoding="utf-8")
-
 # Redraw the flying scythe slash as a jagged, layered rift blade. Its local
 # client trajectory uses the same deterministic seed and speed as the server hit trace.
 slash_fx_path = JAVA / "SlashFx.java"
