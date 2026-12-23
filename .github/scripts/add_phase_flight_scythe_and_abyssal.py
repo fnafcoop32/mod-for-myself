@@ -759,6 +759,13 @@ if duration_end < 0:
     raise SystemExit("Ability animation duration switch is not closed.")
 duration_end += len("        };")
 duration_block = client[duration_start:duration_end]
+if "case 8" not in duration_block:
+    default_at = duration_block.find("default -> 0;")
+    if default_at < 0:
+        raise SystemExit("Ability duration switch has no default for scythe slash insertion.")
+    line_start = duration_block.rfind("\\n", 0, default_at) + 1
+    duration_block = duration_block[:line_start] + "            case 8 -> 14; // charged scythe air slash\\n" + duration_block[line_start:]
+    client = client[:duration_start] + duration_block + client[duration_end:]
 if "case 7" not in duration_block:
     default_at = duration_block.find("default -> 0;")
     if default_at < 0:
@@ -783,17 +790,30 @@ if "case 7 -> {" not in pose_block:
                 float brace = smooth(t / 0.22f);
                 float pull = smooth((t - 0.18f) / 0.42f);
                 float settle = smooth((t - 0.72f) / 0.28f);
-                model.rightArm.xRot = -0.25f - 1.65f * brace + 1.15f * pull - 0.35f * settle;
-                model.leftArm.xRot = -0.25f - 1.50f * brace + 1.05f * pull - 0.30f * settle;
-                model.rightArm.zRot = -0.28f - 0.55f * brace + 0.88f * pull;
-                model.leftArm.zRot = 0.28f + 0.52f * brace - 0.84f * pull;
-                model.rightArm.yRot = -0.20f - 0.18f * pull;
-                model.leftArm.yRot = 0.20f + 0.18f * pull;
-                model.body.xRot = -0.10f * brace - 0.34f * pull + 0.18f * settle;
+                model.rightArm.xRot = 0.18f + 0.46f * brace + 0.56f * pull - 0.22f * settle;
+                model.leftArm.xRot = 0.18f + 0.42f * brace + 0.52f * pull - 0.20f * settle;
+                model.rightArm.zRot = -0.48f - 0.42f * brace - 0.18f * pull;
+                model.leftArm.zRot = 0.48f + 0.40f * brace + 0.16f * pull;
+                model.rightArm.yRot = -0.16f - 0.22f * pull;
+                model.leftArm.yRot = 0.16f + 0.22f * pull;
+                model.body.xRot = 0.08f * brace + 0.24f * pull - 0.08f * settle;
                 model.body.yRot = -0.08f * pull;
                 model.head.xRot = -0.10f * brace + 0.08f * pull;
                 model.rightLeg.xRot = 0.10f * pull;
                 model.leftLeg.xRot = 0.10f * pull;
+            }
+            case 8 -> {
+                float wind = smooth(t / 0.24f);
+                float slash = smooth((t - 0.20f) / 0.25f);
+                float recover = smooth((t - 0.52f) / 0.48f);
+                model.rightArm.xRot = -0.10f - 1.55f * wind + 2.55f * slash - 0.75f * recover;
+                model.rightArm.yRot = -0.10f - 0.42f * slash;
+                model.rightArm.zRot = 0.16f - 0.92f * slash + 0.20f * recover;
+                model.leftArm.xRot = -0.18f - 0.38f * slash;
+                model.leftArm.zRot = 0.12f + 0.24f * slash;
+                model.body.yRot = -0.18f * wind + 0.52f * slash - 0.18f * recover;
+                model.body.xRot = -0.05f + 0.14f * slash;
+                model.head.yRot += 0.10f * slash;
             }
 """
     pose_block = pose_block[:line_start] + pose + pose_block[line_start:]
@@ -804,8 +824,8 @@ client = replace_once(
     """        NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
     """        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty e) -> {
             if (e.getItemStack().is(RiftLord.RIFT_SCYTHE.get())
-                    && e.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND) {
-                PacketDistributor.sendToServer(new UsePayload(10));
+                    && e.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND\n                     && e.getEntity().getAttackStrengthScale(0.0F) >= 0.999F) {
+                PacketDistributor.sendToServer(new UsePayload(10));\n                 e.getEntity().resetAttackStrengthTicker();
             }
         });
         NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
