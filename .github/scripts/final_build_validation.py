@@ -17,6 +17,7 @@ checks = {
         "StalkerRenderer::new",
         "StalkerModel.LAYER",
         "RiftKunaiProjectileRenderer::new",
+        "StormClient::render",
     ],
     "RiftArenaManager.java": [
         "ARENA_RADIUS = 36",
@@ -33,11 +34,12 @@ checks = {
         "stayTicks < MIN_RIFT_STAY",
     ],
     "RiftKunaiProjectile.java": [
-        "origin.distanceToSqr(position()) > 48.0 * 48.0",
+        "anchorTicks = 300",
         "spawnFlightEffects",
         "ParticleTypes.REVERSE_PORTAL",
     ],
-    "RiftKunaiProjectileRenderer.java": [
+    "RiftKunaiProjectileRenderer.java",
+    "StormClient.java": [
         "RiftTearVisual.draw",
         "rotationTo",
         "0.0F, 1.0F, 0.0F, forward.x",
@@ -61,6 +63,8 @@ checks = {
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
+        "openRefineryMenu(level, pos, player)",
+        "useItemOn(",
     ],
     "RiftRefineryBlockEntity.java": [
         "return new FurnaceMenu(id, inventory, this, dataAccess);",
@@ -115,6 +119,7 @@ required_resources = [
     "assets/riftlord/models/item/rift_stalker_spawn_egg.json",
     "assets/riftlord/models/block/netherite_refinery.json",
     "assets/riftlord/textures/item/rift_core.png",
+    "assets/riftlord/textures/item/rift_core.png.mcmeta",
     "assets/riftlord/textures/item/rift_kunai.png",
     "assets/riftlord/textures/item/rift_staff.png",
     "assets/riftlord/textures/block/netherite_refinery_front.png",
@@ -134,10 +139,21 @@ for filename in ("rift_kunai.json", "rift_staff.json"):
     if path.exists():
         try:
             model = json.loads(path.read_text(encoding="utf-8"))
-            if len(model.get("elements", [])) != 1:
-                errors.append(f"{path}: expected one validated sprite extrusion")
+            if len(model.get("elements", [])) < 12:
+                errors.append(f"{path}: expected at least 12 separate 3D geometry parts")
         except Exception as exc:
             errors.append(f"{path}: invalid JSON ({exc})")
+
+try:
+    from PIL import Image
+    with Image.open(ASSETS / "textures/item/rift_core.png") as core:
+        if core.size != (32, 256):
+            errors.append("Animated Rift Core texture has unexpected size")
+    animation = json.loads((ASSETS / "textures/item/rift_core.png.mcmeta").read_text(encoding="utf-8"))
+    if len(animation.get("animation", {}).get("frames", [])) != 8:
+        errors.append("Rift Core must have eight animation frames")
+except Exception as exc:
+    errors.append(f"Rift Core animation is invalid: {exc}")
 
 try:
     recipe = json.loads((RES / "data/riftlord/recipe/netherite_refinery.json").read_text(encoding="utf-8"))
