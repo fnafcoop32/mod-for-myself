@@ -174,9 +174,9 @@ flight_guard = """        super.tick();
             discard();
         }
 """
-if projectile.count("        super.tick();\\n") != 1:
+if projectile.count("        super.tick();\n") != 1:
     raise SystemExit("Could not install exactly one finite kunai flight timeout.")
-projectile = projectile.replace("        super.tick();\\n", flight_guard, 1)
+projectile = projectile.replace("        super.tick();\n", flight_guard, 1)
 if "tickCount > 200" not in projectile:
     raise SystemExit("Kunai flight safety timeout was not installed.")
 
