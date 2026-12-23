@@ -120,6 +120,14 @@ jobs:
           python .github/scripts/add_phase_flight_scythe_and_abyssal.py
           python .github/scripts/redraw_weapon_atlases.py
           python .github/scripts/final_build_validation.py
+      - name: Export patched sources for integration audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: riftlord-patched-source
+          path: |
+            src/main/java/com/example/riftlord/
+            src/main/resources/assets/riftlord/
+            src/main/resources/data/riftlord/
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
