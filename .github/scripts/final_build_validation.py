@@ -1,11 +1,20 @@
 from pathlib import Path
 import json
+import re
 
 JAVA = Path("src/main/java/com/example/riftlord")
 RES = Path("src/main/resources")
 ASSETS = RES / "assets/riftlord"
 
 checks = {
+    "RiftSounds.java": [
+        "DeferredRegister.create(Registries.SOUND_EVENT, RiftLord.ID)",
+        'register("rift_open")',
+        "static final DeferredHolder<SoundEvent, SoundEvent> SCYTHE_SLASH",
+        "static final DeferredHolder<SoundEvent, SoundEvent> DOMAIN_HEARTBEAT",
+        "static final DeferredHolder<SoundEvent, SoundEvent> STALKER_AMBIENT",
+        "static void play(Level level, BlockPos pos",
+    ],
     "RiftLord.java": [
         "RIFT_SCYTHE = ITEMS.register",
         "out.accept(RIFT_SCYTHE.get())",
@@ -170,10 +179,55 @@ required_resources = [
     "assets/riftlord/models/item/rift_scythe.mtl",
     "assets/riftlord/textures/item/rift_scythe.png",
     "data/riftlord/recipe/rift_scythe.json",
+    "assets/riftlord/sounds.json",
 ]
 for relative in required_resources:
     if not (RES / relative).is_file():
         errors.append(f"{RES / relative}: resource is missing")
+
+# Riftlord soundscape: every registered event must resolve to a valid OGG file and
+# have a translated subtitle. This catches JSON typos and silent/missing resources.
+try:
+    sound_manifest = json.loads((ASSETS / "sounds.json").read_text(encoding="utf-8"))
+    if len(sound_manifest) < 50:
+        errors.append(f"Expected at least 50 original Riftlord sound events, found {len(sound_manifest)}")
+    registered = set(re.findall(r'register\\("([a-z0-9_]+)"\\)',
+                                (JAVA / "RiftSounds.java").read_text(encoding="utf-8")))
+    if registered != set(sound_manifest):
+        errors.append(f"Sound registry/manifest mismatch: registry={len(registered)}, manifest={len(sound_manifest)}")
+    for event_name, event in sound_manifest.items():
+        subtitle = event.get("subtitle")
+        if not subtitle:
+            errors.append(f"{event_name}: missing subtitle")
+        for entry in event.get("sounds", []):
+            sound_id = entry.get("name", "")
+            if not sound_id.startswith("riftlord:"):
+                errors.append(f"{event_name}: invalid sound resource id {sound_id!r}")
+                continue
+            sound_file = ASSETS / "sounds" / (sound_id.split(":", 1)[1] + ".ogg")
+            if not sound_file.is_file():
+                errors.append(f"{event_name}: sound file missing: {sound_file}")
+            elif sound_file.read_bytes()[:4] != b"OggS":
+                errors.append(f"{event_name}: malformed OGG container: {sound_file}")
+    for locale in ("ru_ru.json", "en_us.json"):
+        locale_data = json.loads((ASSETS / "lang" / locale).read_text(encoding="utf-8"))
+        for event_name in sound_manifest:
+            key = f"subtitles.riftlord.{event_name}"
+            if key not in locale_data:
+                errors.append(f"{locale}: missing subtitle translation {key}")
+    registered_fields = set(re.findall(
+        r"DeferredHolder<SoundEvent, SoundEvent>\\s+([A-Z0-9_]+)\\s*=\\s*register",
+        (JAVA / "RiftSounds.java").read_text(encoding="utf-8")))
+    used_fields = set()
+    for java_file in JAVA.glob("*.java"):
+        used_fields.update(re.findall(r"RiftSounds\\.([A-Z][A-Z0-9_]*)", java_file.read_text(encoding="utf-8")))
+    used_fields.discard("REGISTER")
+    if used_fields - registered_fields:
+        errors.append(f"Unregistered sound fields used in Java: {sorted(used_fields - registered_fields)}")
+    if "RIFT_OPEN" not in used_fields or "SCYTHE_SLASH" not in used_fields or "DOMAIN_HEARTBEAT" not in used_fields:
+        errors.append("Core sound events are not wired into the effects which should play them")
+except Exception as exc:
+    errors.append(f"Riftlord soundscape validation failed: {exc}")
 
 try:
     from PIL import Image
