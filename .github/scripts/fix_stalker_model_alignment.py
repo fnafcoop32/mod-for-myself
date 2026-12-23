@@ -11,7 +11,8 @@ if start < 0 or end < 0 or end <= start:
 model = source[start:end]
 changes = [
     ("PartPose.offset(0.0F, -29.0F, 0.0F)", "PartPose.offset(0.0F, -4.0F, 0.0F)", 1, "head"),
-    ("PartPose.offset(0.0F, -20.0F, 0.0F)", "PartPose.offset(0.0F, 5.0F, 0.0F)", 2, "body/spines"),
+    ("PartPose.offset(0.0F, -20.0F, 0.0F)", "PartPose.offset(0.0F, 5.0F, 0.0F)", 1, "body"),
+    ("PartPose.offset(0.0F, -20.0F, 4.5F)", "PartPose.offset(0.0F, 5.0F, 4.5F)", 1, "spines"),
     ("PartPose.offset(8.0F, -25.0F, 0.0F)", "PartPose.offset(8.0F, 0.0F, 0.0F)", 1, "left arm"),
     ("PartPose.offset(-8.0F, -25.0F, 0.0F)", "PartPose.offset(-8.0F, 0.0F, 0.0F)", 1, "right arm"),
     ("PartPose.offset(3.0F, -12.0F, 0.0F)", "PartPose.offset(3.0F, 13.0F, 0.0F)", 1, "left leg"),
