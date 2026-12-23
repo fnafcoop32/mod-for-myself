@@ -430,11 +430,14 @@ once('    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftMag
 
     static final DeferredHolder<Item, Item> RIFT_WOLF_CALL = ITEMS.register("rift_wolf_call",
             () -> new RiftWolfSummonItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, SpawnEggItem> RIFT_WOLF_SPAWN_EGG = ITEMS.register("rift_wolf_spawn_egg",
+            () -> new SpawnEggItem(RIFT_WOLF.get(), 0x170D18, 0xD51B3B, new Item.Properties()));
 
     static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftMage>> RIFT_MAGE = ENTITY_TYPES.register("rift_mage",''', "wolf entity registration")
 once('                    out.accept(FALLEN_BLADE_SPAWN_EGG.get());',
 '''                    out.accept(FALLEN_BLADE_SPAWN_EGG.get());
-                    out.accept(RIFT_WOLF_CALL.get());''', "creative tab summon item")
+                    out.accept(RIFT_WOLF_CALL.get());
+                    out.accept(RIFT_WOLF_SPAWN_EGG.get());''', "creative tab summon item")
 once('            e.put(RIFT_MAGE.get(), RiftMobs.RiftMage.createAttributes().build());',
 '''            e.put(RIFT_WOLF.get(), RiftWolf.createAttributes().build());
             e.put(RIFT_MAGE.get(), RiftMobs.RiftMage.createAttributes().build());''', "wolf attributes")
@@ -469,10 +472,12 @@ models.mkdir(parents=True, exist_ok=True)
 for locale, entries in {
     "ru_ru": {
         "item.riftlord.rift_wolf_call": "Зов Разлома",
+        "item.riftlord.rift_wolf_spawn_egg": "Яйцо призыва разломного волка",
         "entity.riftlord.rift_wolf": "Разломный волк"
     },
     "en_us": {
         "item.riftlord.rift_wolf_call": "Rift Wolf Call",
+        "item.riftlord.rift_wolf_spawn_egg": "Rift Wolf Spawn Egg",
         "entity.riftlord.rift_wolf": "Rift Wolf"
     }
 }.items():
