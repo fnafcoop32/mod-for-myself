@@ -191,7 +191,7 @@ try:
     sound_manifest = json.loads((ASSETS / "sounds.json").read_text(encoding="utf-8"))
     if len(sound_manifest) < 50:
         errors.append(f"Expected at least 50 original Riftlord sound events, found {len(sound_manifest)}")
-    registered = set(re.findall(r'register\\("([a-z0-9_]+)"\\)',
+    registered = set(re.findall(r'register\("([a-z0-9_]+)"\)',
                                 (JAVA / "RiftSounds.java").read_text(encoding="utf-8")))
     if registered != set(sound_manifest):
         errors.append(f"Sound registry/manifest mismatch: registry={len(registered)}, manifest={len(sound_manifest)}")
@@ -216,11 +216,11 @@ try:
             if key not in locale_data:
                 errors.append(f"{locale}: missing subtitle translation {key}")
     registered_fields = set(re.findall(
-        r"DeferredHolder<SoundEvent, SoundEvent>\\s+([A-Z0-9_]+)\\s*=\\s*register",
+        r"DeferredHolder<SoundEvent, SoundEvent>\s+([A-Z0-9_]+)\s*=\s*register",
         (JAVA / "RiftSounds.java").read_text(encoding="utf-8")))
     used_fields = set()
     for java_file in JAVA.glob("*.java"):
-        used_fields.update(re.findall(r"RiftSounds\\.([A-Z][A-Z0-9_]*)", java_file.read_text(encoding="utf-8")))
+        used_fields.update(re.findall(r"RiftSounds\.([A-Z][A-Z0-9_]*)", java_file.read_text(encoding="utf-8")))
     used_fields.discard("REGISTER")
     if used_fields - registered_fields:
         errors.append(f"Unregistered sound fields used in Java: {sorted(used_fields - registered_fields)}")
