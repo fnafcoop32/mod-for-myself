@@ -124,7 +124,7 @@ anchored_tick = r'''        if (anchored) {
                 }
             }
             if (level() instanceof ServerLevel server) {
-                double progress = 1.0 - anchorTicks / 300.0;
+                double progress = 1.0 - anchorTicks / 60.0;
                 double radius = 0.28 + 0.12 * Math.sin(progress * Math.PI);
                 for (int i = 0; i < 16; i++) {
                     double angle = i * Math.PI * 2.0 / 16.0 + tickCount * 0.095;
@@ -156,7 +156,7 @@ anchored_tick = r'''        if (anchored) {
         }
 '''
 projectile = projectile[:tick_start] + anchored_tick + projectile[tick_end:]
-# Remove both the 48-block distance cap and the 100-tick lifetime cap.
+# Replace the old distance cap with a finite safety timeout for missed throws.
 projectile = re.sub(
     r"\n        if \(!level\(\)\.isClientSide && \(tickCount > 100 \|\| origin\.distanceToSqr\(position\(\)\) > 48\.0 \* 48\.0\)\) \{\n"
     r"\s*if \(getOwner\(\) instanceof ServerPlayer owner\) RiftKunaiManager\.flightEnded\(owner\);\n"
@@ -168,9 +168,20 @@ projectile = re.sub(
 )
 if "origin.distanceToSqr(position())" in projectile or "tickCount > 100" in projectile:
     raise SystemExit("A kunai max-flight range or lifetime limit remains.")
+flight_guard = """        super.tick();
+        if (!level().isClientSide && tickCount > 200) {
+            if (getOwner() instanceof ServerPlayer owner) RiftKunaiManager.flightEnded(owner);
+            discard();
+        }
+"""
+if projectile.count("        super.tick();\\n") != 1:
+    raise SystemExit("Could not install exactly one finite kunai flight timeout.")
+projectile = projectile.replace("        super.tick();\\n", flight_guard, 1)
+if "tickCount > 200" not in projectile:
+    raise SystemExit("Kunai flight safety timeout was not installed.")
 
 # Replace onHit as a whole so block hits and living-entity hits have different
-# attachment behavior, while both leave a visible 15-second rift.
+# attachment behavior, while the visible impact rift closes after three seconds.
 hit_start = projectile.find("    @Override protected void onHit(HitResult result)")
 class_end = projectile.rfind("\n}")
 if hit_start < 0 or class_end < hit_start:
@@ -204,7 +215,7 @@ new_hit = r'''    @Override protected void onHit(HitResult result) {
         }
 
         anchored = true;
-        anchorTicks = 300;
+        anchorTicks = 60;
         setDeltaMovement(Vec3.ZERO);
         setNoGravity(true);
         setPos(anchor.x, anchor.y, anchor.z);
@@ -235,7 +246,7 @@ new_hit = r'''    @Override protected void onHit(HitResult result) {
     }
 '''
 projectile = projectile[:hit_start] + new_hit + projectile[class_end:]
-if "anchorTicks = 300" not in projectile or "markBehind(owner, embeddedTarget)" not in projectile:
+if "anchorTicks = 60" not in projectile or "markBehind(owner, embeddedTarget)" not in projectile or "tickCount > 200" not in projectile:
     raise SystemExit("Kunai embed-and-return behavior was not installed.")
 projectile_path.write_text(projectile, encoding="utf-8")
 
