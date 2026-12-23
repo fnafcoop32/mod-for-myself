@@ -1245,9 +1245,10 @@ def make_stalker_texture(path: Path):
     slate = (34, 42, 59, 255)
     steel = (75, 91, 112, 255)
     bone = (127, 139, 151, 255)
-    cyan = (11, 142, 156, 255)
-    glow = (74, 244, 224, 255)
-    violet = (78, 51, 107, 255)
+    # Blood-washed bone, bruised charcoal and hot crimson instead of the earlier cyan palette.
+    cyan = (112, 16, 43, 255)
+    glow = (246, 40, 76, 255)
+    violet = (72, 20, 45, 255)
     ink = (3, 5, 11, 255)
 
     # Narrow face, cold eye slits, and a segmented crown.
@@ -1436,14 +1437,80 @@ for piece in ("helmet", "chestplate", "leggings", "boots"):
         "textures": {"layer0": f"riftlord:item/abyssal_{piece}"}
     })
 
-# Mid-game scythe recipe: iron, amethyst, crying obsidian and sticks only.
+# Give the new set its own 64x64 3D geometry atlases, at the same resolution as
+# Blood Monarch. Recolor its layered plate map and glowing runes to cold steel/teal.
+def recolor_abyssal_geometry(source: Path, destination: Path, glow: bool = False):
+    image = Image.open(source).convert("RGBA")
+    pixels = []
+    for r, g, b, a in image.getdata():
+        if a == 0:
+            pixels.append((0, 0, 0, 0))
+            continue
+        lum = max(r, g, b) if glow else int((r * 0.30 + g * 0.56 + b * 0.14))
+        if glow:
+            level = max(0.25, lum / 255.0)
+            pixels.append((int(26 * level), int(150 + 105 * level), int(165 + 90 * level), a))
+        elif lum < 28:
+            pixels.append((5, 9, 17, a))
+        elif lum < 62:
+            pixels.append((14, 23, 36, a))
+        elif lum < 105:
+            pixels.append((29, 48, 65, a))
+        elif lum < 150:
+            pixels.append((55, 87, 105, a))
+        elif lum < 205:
+            pixels.append((104, 151, 167, a))
+        else:
+            pixels.append((186, 226, 229, a))
+    image.putdata(pixels)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image.save(destination)
+
+recolor_abyssal_geometry(
+    ASSETS / "textures/models/armor/blood_monarch_geometry.png",
+    ASSETS / "textures/models/armor/abyssal_geometry.png")
+recolor_abyssal_geometry(
+    ASSETS / "textures/models/armor/blood_monarch_geometry_glow.png",
+    ASSETS / "textures/models/armor/abyssal_geometry_glow.png", True)
+
+# Keep the real 3D plate/pauldron/helmet/shard geometry, but bind it to the
+# Abyssal material and its own high-resolution atlases.
+blood_layer = (JAVA / "BloodMonarchArmorLayer.java").read_text(encoding="utf-8")
+abyssal_layer = blood_layer.replace("BloodMonarchArmorLayer", "AbyssalArmorLayer")
+abyssal_layer = abyssal_layer.replace("blood_monarch_geometry", "abyssal_geometry")
+abyssal_layer = abyssal_layer.replace("RiftLord.HELMET.get()", "RiftLord.ABYSSAL_HELMET.get()")
+abyssal_layer = abyssal_layer.replace("RiftLord.ARMOR", "RiftLord.ABYSSAL_ARMOR")
+# Additional jagged back fins make the Abyssal silhouette distinct from Monarch.
+fin_anchor = """        // Layered breastplate, central reliquary frame and segmented abdominal armor."""
+fin_parts = """        body.addOrReplaceChild("abyssal_back_fins", CubeListBuilder.create()
+                .texOffs(0, 55).addBox(-1.0F, -10.0F, 2.35F, 2.0F, 6.0F, 0.8F)
+                .texOffs(8, 55).addBox(-5.2F, -7.0F, 2.15F, 1.4F, 4.5F, 0.8F)
+                .texOffs(16, 55).addBox(3.8F, -7.0F, 2.15F, 1.4F, 4.5F, 0.8F), PartPose.ZERO);
+        // Layered breastplate, central reliquary frame and segmented abdominal armor."""
+if abyssal_layer.count(fin_anchor) != 1:
+    raise SystemExit("Abyssal 3D back fin insertion point was not found.")
+abyssal_layer = abyssal_layer.replace(fin_anchor, fin_parts, 1)
+(JAVA / "AbyssalArmorLayer.java").write_text(abyssal_layer, encoding="utf-8")
+
+client_path = JAVA / "Client.java"
+client = client_path.read_text(encoding="utf-8")
+client = replace_once(
+    client,
+    "                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));",
+    "                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));\\n"
+    "                playerRenderer.addLayer(new AbyssalArmorLayer(playerRenderer));",
+    "Abyssal 3D player armor layer registration"
+)
+client_path.write_text(client, encoding="utf-8")
+
+# Mid-game scythe recipe: Rift Core, amethyst, crying obsidian and sticks only.
 recipe_dir = RES / "data/riftlord/recipe"
 write_json(recipe_dir / "rift_scythe.json", {
     "type": "minecraft:crafting_shaped",
     "category": "combat",
     "pattern": [" IA", "ACA", " S "],
     "key": {
-        "I": {"item": "minecraft:iron_ingot"},
+        "I": {"item": "riftlord:rift_core"},
         "A": {"item": "minecraft:amethyst_shard"},
         "C": {"item": "minecraft:crying_obsidian"},
         "S": {"item": "minecraft:stick"}
