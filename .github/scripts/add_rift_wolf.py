@@ -754,7 +754,7 @@ final class RiftWolfSummoning {
                 }
                 if (towardOwner.lengthSqr() < 1.0E-4) towardOwner = new Vec3(0.0, 0.0, -1.0);
                 towardOwner = towardOwner.normalize();
-                float yaw = Mth.wrapDegrees(Mth.atan2(-towardOwner.x, towardOwner.z) * Mth.RAD_TO_DEG);
+                float yaw = (float) Mth.wrapDegrees(Mth.atan2(-towardOwner.x, towardOwner.z) * Mth.RAD_TO_DEG);
                 wolf.moveTo(p.pos().x, p.pos().y + 0.04, p.pos().z, yaw, 0.0F);
                 wolf.tame(owner);
                 wolf.setOrderedToSit(false);
@@ -802,7 +802,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.OverlayTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
