@@ -1429,7 +1429,7 @@ for piece in ("helmet", "chestplate", "leggings", "boots"):
         "textures": {"layer0": f"riftlord:item/abyssal_{piece}"}
     })
 
-# Give the new set its own 64x64 3D geometry atlases, at the same resolution as
+# Give the new set its own 128x128 3D geometry atlases, matching the Blood Monarch resolution
 # Blood Monarch. Recolor its layered plate map and glowing runes to cold steel/teal.
 def recolor_abyssal_geometry(source: Path, destination: Path, glow: bool = False):
     image = Image.open(source).convert("RGBA")
