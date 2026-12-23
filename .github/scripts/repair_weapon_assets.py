@@ -393,7 +393,7 @@ item_def_dir.mkdir(parents=True, exist_ok=True)
             "type": "minecraft:model",
             "model": "kubejs:item/rift_scythe"
         }
-    }, ensure_ascii=False, indent=2) + "\\n",
+    }, ensure_ascii=False, indent=2) + "\n",
     encoding="utf-8"
 )
 
