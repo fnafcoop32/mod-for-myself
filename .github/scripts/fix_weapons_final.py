@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finalize 3D weapon textures without replacing the real Blockbench OBJ models."""
+"""Finalize 3D weapon textures without replacing the real native OBJ OBJ models."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 import json
@@ -8,10 +8,10 @@ import math
 RES = Path("src/main/resources/assets/riftlord")
 MODELS = RES / "models/item"
 TEXTURES = RES / "textures/item"
-KUBE = Path("kubejs/assets/kubejs")
-KUBE_MODELS = KUBE / "models/item"
-KUBE_TEXTURES = KUBE / "textures/item"
-KUBE_ITEMS = KUBE / "items"
+STAGE = Path("build-assets/scythe")
+STAGE_MODELS = STAGE / "models/item"
+STAGE_TEXTURES = STAGE / "textures/item"
+STAGE_ITEMS = STAGE / "items"
 
 MATERIALS = {
     "steel": (0.00, 0.20),
@@ -149,7 +149,7 @@ def prepare_weapon(directory, texture_dir, name, model_ref, texture_ref):
     if not model_path.is_file():
         raise SystemExit(f"{name}: OBJ item model JSON is missing.")
     model = json.loads(model_path.read_text(encoding="utf-8"))
-    # Keep authored Blockbench mesh and per-context display transforms; only ensure
+    # Keep authored native OBJ mesh and per-context display transforms; only ensure
     # the standard NeoForge OBJ resource binding is complete and unambiguous.
     if model.get("loader") != "neoforge:obj":
         raise SystemExit(f"{name}: expected the real NeoForge OBJ loader; sprite fallback is not accepted.")
@@ -175,18 +175,18 @@ def main():
                    "riftlord:models/item/rift_kunai.obj", "riftlord:item/rift_kunai")
     prepare_weapon(MODELS, TEXTURES, "rift_staff",
                    "riftlord:models/item/rift_staff.obj", "riftlord:item/rift_staff")
-    prepare_weapon(KUBE_MODELS, KUBE_TEXTURES, "rift_scythe",
-                   "kubejs:models/item/rift_scythe.obj", "kubejs:item/rift_scythe")
+    prepare_weapon(STAGE_MODELS, STAGE_TEXTURES, "rift_scythe",
+                   "riftlord:models/item/rift_scythe.obj", "riftlord:item/rift_scythe")
 
-    item_path = KUBE_ITEMS / "rift_scythe.json"
+    item_path = STAGE_ITEMS / "rift_scythe.json"
     if not item_path.is_file():
-        raise SystemExit("KubeJS Rift Scythe item definition is missing.")
+        raise SystemExit("native scythe Rift Scythe item definition is missing.")
     item = json.loads(item_path.read_text(encoding="utf-8"))
-    if item.get("model", {}).get("model") != "kubejs:item/rift_scythe":
-        raise SystemExit("KubeJS Rift Scythe item definition points to the wrong model.")
+    if item.get("model", {}).get("model") != "riftlord:item/rift_scythe":
+        raise SystemExit("native scythe Rift Scythe item definition points to the wrong model.")
 
-    # Verify Blockbench sources exist and are nontrivial, rather than leaving dummy mesh files.
-    for directory, name in ((MODELS, "rift_kunai"), (MODELS, "rift_staff"), (KUBE_MODELS, "rift_scythe")):
+    # Verify native OBJ sources exist and are nontrivial, rather than leaving dummy mesh files.
+    for directory, name in ((MODELS, "rift_kunai"), (MODELS, "rift_staff"), (STAGE_MODELS, "rift_scythe")):
         validate_obj(directory / f"{name}.obj", directory / f"{name}.mtl", name)
     print("Weapon audit passed: three real OBJ meshes, UVs, MTL bindings and 128x128 atlases are connected to the active item models.")
 
