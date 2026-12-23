@@ -51,7 +51,6 @@ jobs:
               pathlib.Path(f".github/scripts/{name}").write_text(source, encoding="utf-8")
           PY
           python .github/scripts/capture_armor_masks.py
-          PY
       - name: Apply Rift Lord upgrades
         shell: bash
         run: |
