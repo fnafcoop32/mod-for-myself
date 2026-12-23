@@ -17,6 +17,17 @@ jobs:
           rm -rf src
           unzip -q riftlord_src.zip
           test -f src/main/java/com/example/riftlord/RiftMonster.java
+      - name: Inspect intro integration points
+        shell: bash
+        run: |
+          echo '--- JAVA FILES ---'
+          find src/main/java/com/example/riftlord -maxdepth 1 -type f -printf '%f\n' | sort
+          echo '--- RiftLord.java ---'
+          sed -n '1,240p' src/main/java/com/example/riftlord/RiftLord.java
+          echo '--- Client.java ---'
+          sed -n '1,300p' src/main/java/com/example/riftlord/Client.java
+          echo '--- EVENT AND NETWORK PATTERNS ---'
+          grep -R -n -E 'RegisterPayload|PlayerLoggedIn|ClientTickEvent|ComputeCameraAngles|RenderPlayerEvent|PacketDistributor|SavedData|RenderGuiEvent' src/main/java/com/example/riftlord || true
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
       - name: Apply Rift Lord upgrades
