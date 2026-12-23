@@ -383,6 +383,20 @@ scythe_model = {
     json.dumps(scythe_model, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 
+# Minecraft 1.21+ item definition points the registered KubeJS item at its
+# custom model resource. Keep the model itself in models/item/.
+item_def_dir = KUBE_ASSETS / "items"
+item_def_dir.mkdir(parents=True, exist_ok=True)
+(item_def_dir / "rift_scythe.json").write_text(
+    json.dumps({
+        "model": {
+            "type": "minecraft:model",
+            "model": "kubejs:item/rift_scythe"
+        }
+    }, ensure_ascii=False, indent=2) + "\\n",
+    encoding="utf-8"
+)
+
 # Localized KubeJS item name.
 lang_dir = KUBE_ASSETS / "lang"
 lang_dir.mkdir(parents=True, exist_ok=True)
