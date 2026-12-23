@@ -485,11 +485,11 @@ arena_path = JAVA / "RiftArenaManager.java"
 arena = arena_path.read_text(encoding="utf-8")
 arena = replace_once(arena,
     "private static final int ARENA_RADIUS = 32;",
-    "private static final int ARENA_RADIUS = 40;",
+    "private static final int ARENA_RADIUS = 36;",
     "normal arena radius")
 arena = replace_once(arena,
     "int radius = dangerous ? 43 : ARENA_RADIUS;",
-    "int radius = dangerous ? 52 : ARENA_RADIUS;",
+    "int radius = dangerous ? 48 : ARENA_RADIUS;",
     "dangerous arena radius")
 arena_path.write_text(arena, encoding="utf-8")
 
