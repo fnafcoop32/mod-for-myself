@@ -37,10 +37,12 @@ def metallic_atlas(size, seed, glow=False):
     px = im.load()
     for y in range(h):
         for x in range(w):
-            wave = math.sin((x * 0.29) + (y * 0.17) + seed) * 3.0
-            grain = rng.choice((-3, -1, 0, 0, 1, 2))
-            base = int(20 + 8 * (1 - y / max(1, h - 1)) + wave + grain)
-            px[x, y] = (max(8, base), max(6, base - 4), max(13, base + 4), 255)
+            wave = (math.sin((x * 0.29) + (y * 0.17) + seed) * 5.0
+                    + math.sin((x * 0.11) - (y * 0.37) + seed * 0.7) * 3.0)
+            grain = rng.randint(-7, 7)
+            base = int(16 + 13 * (1 - y / max(1, h - 1)) + wave + grain)
+            blue_noise = rng.randint(-4, 4)
+            px[x, y] = (max(7, base), max(5, base - 4 + blue_noise), max(10, base + 7 - blue_noise), 255)
     # Subtle forged striations and chipped metal, deliberately low contrast.
     for y in range(2, h, 7):
         d.line((1, y, w - 2, y + (seed % 3) - 1), fill=(66, 52, 69, 255), width=1)
