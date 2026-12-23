@@ -355,11 +355,10 @@ final class RiftIntroClient {
 # Wire the client packet and the server-side per-player lifecycle.
 mod_path = JAVA / "RiftLord.java"
 mod = mod_path.read_text(encoding="utf-8")
-packet_anchor = '''            net.playToClient(DomainFxPayload.TYPE, DomainFxPayload.CODEC,
-                    (payload, ctx) -> Client.domainFx(payload));'''
+packet_anchor = '            var net = e.registrar("1");'
 if "RiftIntroPayload.TYPE" not in mod:
     if mod.count(packet_anchor) != 1:
-        raise SystemExit("Could not find DomainFx payload registration anchor.")
+        raise SystemExit("Could not find payload registrar anchor.")
     mod = mod.replace(packet_anchor, packet_anchor + '''
             net.playToClient(RiftIntroPayload.TYPE, RiftIntroPayload.CODEC,
                     (payload, ctx) -> RiftIntroClient.accept(payload));''', 1)
