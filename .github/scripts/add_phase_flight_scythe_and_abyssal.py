@@ -68,14 +68,14 @@ phase = replace_once(
 )
 phase = replace_once(
     phase,
-    "        if (stage == EXIT) {\\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
-    "        if (stage == EXIT) {\\n            restorePhaseFlight(p, s);\\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
+    "        if (stage == EXIT) {\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
+    "        if (stage == EXIT) {\n            restorePhaseFlight(p, s);\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
     "phase exit flight restore"
 )
 phase = replace_once(
     phase,
-    "        if (s.stage == INSIDE) {\\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
-    "        if (s.stage == INSIDE) {\\n            enablePhaseFlight(p, s);\\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
+    "        if (s.stage == INSIDE) {\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
+    "        if (s.stage == INSIDE) {\n            enablePhaseFlight(p, s);\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
     "phase flight activation"
 )
 phase = replace_once(
@@ -186,7 +186,7 @@ abilities = abilities_path.read_text(encoding="utf-8")
 abilities = replace_once(
     abilities,
     "import net.minecraft.world.entity.player.Player;",
-    "import net.minecraft.world.entity.player.Player;\\nimport net.minecraft.world.entity.Mob;\\nimport net.minecraft.world.entity.item.ItemEntity;\\nimport net.minecraft.world.item.ItemStack;\\nimport net.minecraft.world.phys.BlockHitResult;\\nimport net.minecraft.world.level.ClipContext;",
+    "import net.minecraft.world.entity.player.Player;\nimport net.minecraft.world.entity.Mob;\nimport net.minecraft.world.entity.item.ItemEntity;\nimport net.minecraft.world.item.ItemStack;\nimport net.minecraft.world.phys.BlockHitResult;\nimport net.minecraft.world.level.ClipContext;",
     "scythe ability imports"
 )
 abilities = replace_once(
@@ -399,7 +399,7 @@ abilities = replace_once(
         while (iterator.hasNext()) {
             ScythePull pull = iterator.next();
             if (pull.owner.isRemoved() || !pull.owner.isAlive() || pull.owner.level() != pull.level
-                    || !pull.owner.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) {
+                   ) {
                 cancelScythePull(pull);
                 iterator.remove();
                 continue;
@@ -504,7 +504,6 @@ abilities = replace_once(
                         0.9 + pull.victim.getBbHeight() * 0.5, pull.age);
                 moveMobCenter(pull.victim, lerp(pull.victimStart, pull.victimEnd, progress));
                 if (pull.age >= 12) {
-                    releaseScytheVictim(pull, true);
                     pull.stage = 4;
                     pull.age = 0;
                 }
@@ -521,6 +520,7 @@ abilities = replace_once(
                         0.5 + (10 - pull.age) * 0.025, 0.75 + (10 - pull.age) * 0.03, pull.age);
                 openScytheRift(pull.level, pull.rearRift, pull.direction, 0.2, 0.35, pull.age);
                 if (++pull.age >= 10) {
+                    releaseScytheVictim(pull, true);
                     pull.stage = 5;
                     pull.age = 0;
                 }
@@ -545,7 +545,7 @@ abilities = replace_once(
 abilities = replace_once(
     abilities,
     "import net.minecraft.world.entity.Mob;",
-    "import net.minecraft.world.entity.Mob;\\nimport net.minecraft.world.entity.ai.attributes.Attributes;",
+    "import net.minecraft.world.entity.Mob;\nimport net.minecraft.world.entity.ai.attributes.Attributes;",
     "scythe attack attribute import"
 )
 
@@ -834,16 +834,11 @@ model_source = model_source[:model_start] + new_model + model_source[model_end:]
 # modeled at its new height, so remove that legacy down-scale.
 model_source = replace_once(
     model_source,
-    """        @Override protected void scale(RiftMobs.RiftStalker entity,
-                                       com.mojang.blaze3d.vertex.PoseStack poseStack,
-                                       float partialTick) {
-            // 39 model pixels × 0.84 = 32.76 px, matching the 2.05-block hitbox.
-            poseStack.scale(0.84F, 0.84F, 0.84F);
-        }
-
-""",
-    "",
-    "remove old stalker scale"
+    """            // 39 model pixels × 0.84 = 32.76 px, matching the 2.05-block hitbox.
+            poseStack.scale(0.84F, 0.84F, 0.84F);""",
+    """            // Keeps the enlarged rig aligned to its 3.1-block hitbox.
+            poseStack.scale(0.84F, 0.84F, 0.84F);""",
+    "update stalker scale"
 )
 model_path.write_text(model_source, encoding="utf-8")
 
@@ -851,7 +846,7 @@ model_path.write_text(model_source, encoding="utf-8")
 replace_file_once(
     lord_path,
     '.sized(0.72F, 2.05F).clientTrackingRange(12).build("riftlord:rift_stalker")',
-    '.sized(0.92F, 3.0F).clientTrackingRange(16).build("riftlord:rift_stalker")',
+    '.sized(0.92F, 3.1F).clientTrackingRange(16).build("riftlord:rift_stalker")',
     "Stalker height and tracking range"
 )
 stalker_manager_path = JAVA / "RiftStalkerManager.java"
@@ -859,7 +854,7 @@ stalker_manager = stalker_manager_path.read_text(encoding="utf-8")
 stalker_manager = replace_once(
     stalker_manager,
     "if (!clear(world, feet) || !clear(world, feet.above())) continue;",
-    "if (!clear(world, feet) || !clear(world, feet.above()) || !clear(world, feet.above(2))) continue;",
+    "if (!clear(world, feet) || !clear(world, feet.above()) || !clear(world, feet.above(2)) || !clear(world, feet.above(3))) continue;",
     "Stalker three-block spawn clearance"
 )
 stalker_manager_path.write_text(stalker_manager, encoding="utf-8")
