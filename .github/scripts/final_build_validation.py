@@ -7,6 +7,8 @@ ASSETS = RES / "assets/riftlord"
 
 checks = {
     "RiftLord.java": [
+        "RIFT_SCYTHE = ITEMS.register",
+        "out.accept(RIFT_SCYTHE.get())",
         "RIFT_STALKER = ENTITY_TYPES.register",
         "RIFT_STALKER_SPAWN_EGG",
         "out.accept(RIFT_STALKER_SPAWN_EGG.get())",
@@ -136,6 +138,12 @@ required_resources = [
     "assets/riftlord/textures/entity/rift_stalker.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry_glow.png",
+    "assets/riftlord/items/rift_scythe.json",
+    "assets/riftlord/models/item/rift_scythe.json",
+    "assets/riftlord/models/item/rift_scythe.obj",
+    "assets/riftlord/models/item/rift_scythe.mtl",
+    "assets/riftlord/textures/item/rift_scythe.png",
+    "data/riftlord/recipe/rift_scythe.json",
 ]
 for relative in required_resources:
     if not (RES / relative).is_file():
@@ -174,29 +182,36 @@ if errors:
         print("BUILD AUDIT ERROR: " + error)
     raise SystemExit(1)
 
-# KubeJS Rift Scythe resources are part of the full install pack.
-kube_assets = Path("kubejs/assets/kubejs")
-for relative in (
-    "items/rift_scythe.json",
-    "models/item/rift_scythe.json",
-    "models/item/rift_scythe.obj",
-    "models/item/rift_scythe.mtl",
-    "textures/item/rift_scythe.png",
-    "lang/ru_ru.json",
-    "lang/en_us.json",
-):
-    if not (kube_assets / relative).is_file():
-        errors.append(f"{kube_assets / relative}: KubeJS scythe asset is missing")
+# Native Rift Scythe: no script registry or external loader is required.
 try:
-    item_definition = json.loads((kube_assets / "items/rift_scythe.json").read_text(encoding="utf-8"))
-    if item_definition.get("model", {}).get("model") != "kubejs:item/rift_scythe":
-        errors.append("KubeJS Rift Scythe item definition points to the wrong model")
+    item_definition = json.loads((ASSETS / "items/rift_scythe.json").read_text(encoding="utf-8"))
+    model_definition = json.loads((ASSETS / "models/item/rift_scythe.json").read_text(encoding="utf-8"))
+    recipe = json.loads((RES / "data/riftlord/recipe/rift_scythe.json").read_text(encoding="utf-8"))
+    if item_definition.get("model", {}).get("model") != "riftlord:item/rift_scythe":
+        errors.append("Native Rift Scythe item definition points to the wrong model")
+    if model_definition.get("loader") != "neoforge:obj":
+        errors.append("Native Rift Scythe must use the NeoForge OBJ loader")
+    if model_definition.get("model") != "riftlord:models/item/rift_scythe.obj":
+        errors.append("Native Rift Scythe model path is incorrect")
+    if model_definition.get("textures", {}).get("texture0") != "riftlord:item/rift_scythe":
+        errors.append("Native Rift Scythe texture path is incorrect")
+    if recipe.get("result", {}).get("id") != "riftlord:rift_scythe":
+        errors.append("Native Rift Scythe crafting recipe produces the wrong item")
+    obj = (ASSETS / "models/item/rift_scythe.obj").read_text(encoding="utf-8")
+    mtl = (ASSETS / "models/item/rift_scythe.mtl").read_text(encoding="utf-8")
+    if obj.count("\\nf ") < 40 or obj.count("\\nvt ") != obj.count("\\nf ") * 3:
+        errors.append("Native Rift Scythe OBJ mesh is missing geometry or UV coordinates")
+    if "mtllib rift_scythe.mtl" not in obj or "map_Kd #texture0" not in mtl:
+        errors.append("Native Rift Scythe OBJ/MTL texture linkage is incomplete")
+    with Image.open(ASSETS / "textures/item/rift_scythe.png") as scythe:
+        if scythe.format != "PNG" or scythe.mode != "RGBA" or scythe.size != (128, 128):
+            errors.append("Native Rift Scythe atlas must be a 128x128 RGBA PNG")
 except Exception as exc:
-    errors.append(f"KubeJS Rift Scythe item definition is invalid: {exc}")
+    errors.append(f"Native Rift Scythe resources are invalid: {exc}")
 
 if errors:
     for error in errors:
         print("BUILD AUDIT ERROR: " + error)
     raise SystemExit(1)
 
-print(f"Final source audit passed: {len(checks)} Java files and {len(required_resources)} resources checked.")
+print(f"Final source audit passed: {len(checks)} Java files and {len(required_resources)} resources checked. KubeJS is not required.")
