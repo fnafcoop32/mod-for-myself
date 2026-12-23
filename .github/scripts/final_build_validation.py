@@ -170,8 +170,8 @@ try:
     from PIL import Image
     for atlas_name in ("abyssal_geometry.png", "abyssal_geometry_glow.png"):
         with Image.open(ASSETS / "textures/models/armor" / atlas_name) as atlas:
-            if atlas.size != (64, 64) or atlas.mode != "RGBA":
-                errors.append(f"{atlas_name}: expected a 64x64 RGBA 3D geometry atlas")
+            if atlas.size != (128, 128) or atlas.mode != "RGBA":
+                errors.append(f"{atlas_name}: expected a 128x128 RGBA 3D geometry atlas")
 except Exception as exc:
     errors.append(f"Abyssal armor geometry atlas validation failed: {exc}")
 
