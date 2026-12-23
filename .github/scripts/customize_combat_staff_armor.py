@@ -179,9 +179,9 @@ staff = replace_once(staff, old_random_point, new_random_point, "X distribution 
 staff = replace_once(
     staff,
     "                Vec3 target = victim == null ? randomCrossPoint(storm) : victim.position();",
-    "                Vec3 target = victim == null ? randomCrossPoint(storm)\n"
-    "                        : surfacePoint(storm, victim.getX(), victim.getZ());",
-    "staff target ground point",
+    "                // Give every beam its own random point; mob selection must not stack beams.\n"
+    "                Vec3 target = randomCrossPoint(storm);",
+    "staff radial target point",
 )
 
 old_from = """                double along = (random.nextDouble() - 0.5) * CROSS_REACH * 1.8;
@@ -515,7 +515,7 @@ assert "BlockStateProperties.WATERLOGGED" in abilities
 assert "Math.abs(t) <= 0.80" in abilities
 assert "surfacePoint(storm, victim.getX(), victim.getZ())" in staff_source
 assert "new Vec3(target.x, storm.portal.y - 1.5, target.z)" in staff_source
-assert "IMPACT_RADIUS = 4.5" in staff_source
+assert "IMPACT_RADIUS = 4.5" in staff_source and "TARGET_RADIUS = 36.0" in staff_source
 assert "diagonalA" in storm and "tip.add(0.0, -0.10, 0.0)" in storm
 assert len(model["elements"]) == 11
 assert staff_texture.exists()
