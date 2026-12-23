@@ -19,6 +19,14 @@ jobs:
           test -f src/main/java/com/example/riftlord/RiftMonster.java
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
+      - name: Materialize texture redraw scripts
+        run: |
+          python - <<'PY'
+          import base64, gzip, pathlib
+          for name in ("capture_armor_masks.py", "redraw_target_textures.py"):
+              encoded = pathlib.Path(f".github/scripts/{name}.gz.b64").read_text().strip()
+              pathlib.Path(f".github/scripts/{name}").write_bytes(gzip.decompress(base64.b64decode(encoded)))
+          PY
       - name: Apply Rift Lord upgrades
         shell: bash
         run: |
@@ -78,16 +86,18 @@ jobs:
           python .github/scripts/setup_blockbench_and_portal.py
           python .github/scripts/repair_weapon_assets.py
           python .github/scripts/enhance_blood_monarch_armor.py
+          python .github/scripts/capture_armor_masks.py
           python .github/scripts/redraw_armor_textures.py
           # Keep actual OBJ models active and audit their UV/MTL/texture bindings.
           python .github/scripts/fix_weapons_final.py
+          python .github/scripts/redraw_target_textures.py
           python .github/scripts/final_build_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.23/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.24/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -129,7 +139,7 @@ jobs:
           cp "kubejs/assets/kubejs/models/item/$name.json" riftlord-pack/Blockbench_Source/
           cp "kubejs/assets/kubejs/textures/item/$name.png" riftlord-pack/Blockbench_Source/
           cat > riftlord-pack/README.txt <<'EOF'
-          RIFT LORD 1.0.23 - NEOFORGE 1.21.1
+          RIFT LORD 1.0.24 - NEOFORGE 1.21.1
 
           INSTALL:
           1. Close Minecraft and your launcher.
@@ -139,7 +149,7 @@ jobs:
 
           Weapons (kunai / staff / scythe) use handheld models with fixed grip transforms.
           EOF
-          (cd riftlord-pack && zip -qr ../riftlord-1.0.23-kubejs-blockbench-pack.zip .)
+          (cd riftlord-pack && zip -qr ../riftlord-1.0.24-kubejs-blockbench-pack.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-jar
@@ -147,4 +157,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-kubejs-blockbench-pack
-          path: riftlord-1.0.23-kubejs-blockbench-pack.zip
+          path: riftlord-1.0.24-kubejs-blockbench-pack.zip
