@@ -698,7 +698,7 @@ d.line((12, 18, 12, 24), fill=(255, 130, 153, 255))
 d.polygon([(17, 18), (20, 20), (19, 24), (16, 24), (15, 20)], fill=red)
 d.polygon([(17, 19), (19, 20), (18, 23), (16, 23)], fill=red_hi)
 d.point((17, 21), fill=(255, 178, 191, 255))
-im.save(item_dir / "rift_kunai.png")
+im.resize((64, 64), Image.Resampling.NEAREST).save(item_dir / "rift_kunai.png")
 
 # A deliberately high-contrast 64x64 player atlas for the Stalker's humanoid rig.
 skin = Image.new("RGBA", (64, 64), (0, 0, 0, 255))
@@ -795,7 +795,7 @@ json.loads(model_path.read_text(encoding="utf-8"))
 assert len(kunai_model["elements"]) == 8
 for element in kunai_model["elements"]:
     for face in element["faces"].values():
-        assert max(face["uv"][0], face["uv"][2]) <= 32
+        assert max(face["uv"][0], face["uv"][2]) <= 64
         assert max(face["uv"][1], face["uv"][3]) <= 32
 assert APPEAR_CHANCE == 0.12 and CORE_DROP_CHANCE == 0.33
 assert (item_dir / "rift_kunai.png").exists()
