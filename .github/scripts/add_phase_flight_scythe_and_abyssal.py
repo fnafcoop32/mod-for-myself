@@ -833,6 +833,158 @@ client = replace_once(
 )
 client_path.write_text(client, encoding="utf-8")
 
+# Register the client render listener for the scythe tear instances.
+client_source_path = JAVA / "Client.java"
+client_source = client_source_path.read_text(encoding="utf-8")
+client_source = replace_once(
+    client_source,
+    "    static void init(IEventBus bus) {\\n        PhaseClient.init();",
+    "    static void init(IEventBus bus) {\\n        PhaseClient.init();\\n        ScytheRiftClient.init();",
+    "scythe rift client event listener"
+)
+client_source_path.write_text(client_source, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Client-synchronised scythe rifts. Reuse the same jagged tear mesh as the
+# Phase ability; only scale it to the small scythe-sized opening.
+# ---------------------------------------------------------------------------
+payload = r'''package com.example.riftlord;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+
+public record ScytheRiftPayload(int id, int action, Vec3 center, float yaw,
+                                float widthScale, float heightScale) implements CustomPacketPayload {
+    public static final Type<ScytheRiftPayload> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "scythe_rift"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, ScytheRiftPayload> CODEC = StreamCodec.of(
+            (buf, value) -> {
+                buf.writeVarInt(value.id());
+                buf.writeVarInt(value.action());
+                buf.writeVec3(value.center());
+                buf.writeFloat(value.yaw());
+                buf.writeFloat(value.widthScale());
+                buf.writeFloat(value.heightScale());
+            },
+            buf -> new ScytheRiftPayload(buf.readVarInt(), buf.readVarInt(), buf.readVec3(),
+                    buf.readFloat(), buf.readFloat(), buf.readFloat()));
+
+    @Override public Type<ScytheRiftPayload> type() { return TYPE; }
+}
+'''
+(JAVA / "ScytheRiftPayload.java").write_text(payload, encoding="utf-8")
+
+rift_client = r'''package com.example.riftlord;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+final class ScytheRiftClient {
+    private record Active(ScytheRiftPayload data, long received) {}
+    private static final Map<Integer, Active> RIFTS = new HashMap<>();
+
+    private ScytheRiftClient() {}
+
+    static void init() {
+        NeoForge.EVENT_BUS.addListener(ScytheRiftClient::render);
+    }
+
+    static void accept(ScytheRiftPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            RIFTS.clear();
+            return;
+        }
+        if (payload.action() == 1) {
+            RIFTS.remove(payload.id());
+        } else {
+            RIFTS.put(payload.id(), new Active(payload, mc.level.getGameTime()));
+        }
+    }
+
+    private static void render(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            RIFTS.clear();
+            return;
+        }
+        if (RIFTS.isEmpty()) return;
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        long now = mc.level.getGameTime();
+        var pose = event.getPoseStack();
+        Vec3 camera = event.getCamera().getPosition();
+        pose.pushPose();
+        pose.translate(-camera.x, -camera.y, -camera.z);
+        var matrix = pose.last().pose();
+        var buffers = mc.renderBuffers().bufferSource();
+
+        Iterator<Map.Entry<Integer, Active>> iterator = RIFTS.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Active active = iterator.next().getValue();
+            ScytheRiftPayload data = active.data();
+            float age = now - active.received() + partial;
+            boolean closing = data.action() == 2;
+            if (closing && age >= 15.0F) {
+                iterator.remove();
+                continue;
+            }
+            RiftTearVisual.draw(matrix, buffers, data.center(), data.yaw(), age,
+                    now + partial, closing ? 3 : 2, data.widthScale(), data.heightScale());
+        }
+
+        buffers.endBatch(RenderType.debugQuads());
+        buffers.endBatch(RenderType.lightning());
+        pose.popPose();
+    }
+}
+'''
+(JAVA / "ScytheRiftClient.java").write_text(rift_client, encoding="utf-8")
+
+# Add a size-aware overload while preserving all existing Phase rift callers.
+tear_path = JAVA / "RiftTearVisual.java"
+tear = tear_path.read_text(encoding="utf-8")
+old_draw = """    static void draw(Matrix4f matrix, MultiBufferSource buffers, Vec3 center,
+                     float yaw, float age, float worldTime, int stage) {
+        Vec3 side = Vec3.directionFromRotation(0, yaw + 90);"""
+new_draw = """    static void draw(Matrix4f matrix, MultiBufferSource buffers, Vec3 center,
+                     float yaw, float age, float worldTime, int stage) {
+        draw(matrix, buffers, center, yaw, age, worldTime, stage, 1.0F, 1.0F);
+    }
+
+    static void draw(Matrix4f matrix, MultiBufferSource buffers, Vec3 center,
+                     float yaw, float age, float worldTime, int stage,
+                     float widthScale, float heightScale) {
+        Vec3 side = Vec3.directionFromRotation(0, yaw + 90);"""
+if tear.count(old_draw) != 1:
+    raise SystemExit("Rift tear mesh method signature was not found exactly once.")
+tear = tear.replace(old_draw, new_draw, 1)
+tear = tear.replace("center.add(0, y * 1.7, 0)", "center.add(0, y * 1.7 * heightScale, 0)", 1)
+tear = tear.replace("(stage == 4 ? 1.08 : 0.95) * open * pulse * (1.0 - y * y)",
+                    "(stage == 4 ? 1.08 : 0.95) * open * pulse * widthScale * (1.0 - y * y)", 1)
+tear_path.write_text(tear, encoding="utf-8")
+
+# Register the new payload on the same play-to-client channel as Phase visuals.
+lord_path = JAVA / "RiftLord.java"
+lord = lord_path.read_text(encoding="utf-8")
+lord = replace_once(
+    lord,
+    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));",
+    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));\\n"
+    "            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));",
+    "scythe rift visual payload registration"
+)
+lord_path.write_text(lord, encoding="utf-8")
+
 # ---------------------------------------------------------------------------
 # Stalker model: replace the old short, narrow rig with a taller, long-limbed
 # silhouette, crown-like horns, hooked claws, a ribbed torso and torn mantle.
