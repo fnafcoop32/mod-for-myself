@@ -385,7 +385,7 @@ renderer_path.write_text(renderer, encoding="utf-8")
 # ---------------------------------------------------------------------------
 client_path = JAVA / "Client.java"
 client = client_path.read_text(encoding="utf-8")
-if "StormClient::render" not in client:
+if "StormClient.render(event)" not in client:
     anchor = "NeoForge.EVENT_BUS.addListener(MeleeSlashFx::render);"
     if anchor not in client:
         anchor = "NeoForge.EVENT_BUS.addListener(SlashFx::render);"
@@ -645,7 +645,7 @@ write_json(ITEMS / "rift_core.png.mcmeta", {
 # ---------------------------------------------------------------------------
 if "StormClient::render" not in client:
     raise SystemExit("The staff sky-rift renderer is not registered.")
-if "NeoForge.EVENT_BUS.addListener(StormClient::render);" not in client:
+if "RenderLevelStageEvent event) -> StormClient.render(event)" not in client:
     raise SystemExit("Missing staff rift RenderLevelStageEvent listener.")
 if len(kunai_elements) < 12 or len(staff_elements) < 12:
     raise SystemExit("Weapon geometry must contain separate 3D parts, not a single extrusion.")
