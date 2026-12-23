@@ -16,6 +16,11 @@ checks = {
     "Client.java": [
         "StalkerRenderer::new",
         "StalkerModel.LAYER",
+        "RiftKunaiProjectileRenderer::new",
+    ],
+    "RiftArenaManager.java": [
+        "ARENA_RADIUS = 40",
+        "dangerous ? 52 : ARENA_RADIUS",
     ],
     "RiftMobs.java": [
         "LIFETIME_MIN_TICKS = 4 * 60 * 20",
@@ -29,6 +34,14 @@ checks = {
     ],
     "RiftKunaiProjectile.java": [
         "origin.distanceToSqr(position()) > 48.0 * 48.0",
+        "spawnFlightEffects",
+        "ParticleTypes.REVERSE_PORTAL",
+    ],
+    "RiftKunaiProjectileRenderer.java": [
+        "RiftTearVisual.draw",
+        "rotationTo",
+        "0.0F, 1.0F, 0.0F, forward.x",
+        "ItemDisplayContext.GROUND",
     ],
     "RiftKunaiManager.java": [
         "targetY = origin.getY()",
@@ -42,6 +55,9 @@ checks = {
         "getParentModel().body, bodyGeometry",
         "playerArm, armGeometry, armGlow",
         "playerLeg, legGeometry, legGlow",
+        "leftShard.setPos(-5.5F, -3.3F, -3.05F)",
+        "rightShard.setPos(5.5F, -3.3F, -3.05F)",
+        "backShard.setPos(0.0F, -4.6F, 2.85F)",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
@@ -77,6 +93,7 @@ for filename, required in checks.items():
 
 required_files = [
     "RiftKunaiProjectile.java",
+    "RiftKunaiProjectileRenderer.java",
     "RiftKunaiManager.java",
     "RiftStalkerManager.java",
     "RiftStaff.java",
@@ -92,10 +109,12 @@ required_resources = [
     "data/riftlord/recipe/netherite_refinery.json",
     "data/riftlord/recipe/refining_raw_iron.json",
     "data/riftlord/recipe/refining_ancient_debris.json",
+    "assets/riftlord/models/item/rift_core.json",
     "assets/riftlord/models/item/rift_kunai.json",
     "assets/riftlord/models/item/rift_staff.json",
     "assets/riftlord/models/item/rift_stalker_spawn_egg.json",
     "assets/riftlord/models/block/netherite_refinery.json",
+    "assets/riftlord/textures/item/rift_core.png",
     "assets/riftlord/textures/item/rift_kunai.png",
     "assets/riftlord/textures/item/rift_staff.png",
     "assets/riftlord/textures/block/netherite_refinery_front.png",
