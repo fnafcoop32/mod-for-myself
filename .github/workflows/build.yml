@@ -52,6 +52,7 @@ jobs:
           python .github/scripts/repair_riftlord.py
           python .github/scripts/fix_storm_buffer.py
           python .github/scripts/boost_rift_projectiles.py
+          python .github/scripts/restore_rift_portal_look.py
           python .github/scripts/fix_domain_lifecycle.py
           python - <<'PY'
           from pathlib import Path
@@ -64,6 +65,7 @@ jobs:
           p.write_text(source.replace(old, new, 1), encoding="utf-8")
           print("Crimson domain duration increased from 30 to 60 seconds.")
           PY
+          python .github/scripts/sync_domain_hud_and_toggle.py
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
@@ -78,6 +80,9 @@ jobs:
           grep -q 'storm.age % 3 == 0' src/main/java/com/example/riftlord/RiftStaff.java
           grep -q 'volley < 3' src/main/java/com/example/riftlord/RiftStaff.java
           grep -q 'BEAM_SCALE = 2.5' src/main/java/com/example/riftlord/StormClient.java
+          grep -q 'remainingTicks()' src/main/java/com/example/riftlord/Client.java
+          grep -q 'active.collapsing = true' src/main/java/com/example/riftlord/Abilities.java
+          grep -q 'private static void sky' src/main/java/com/example/riftlord/StormClient.java
           python - <<'PY'
           import json
           from pathlib import Path
@@ -90,7 +95,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.5/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.6/' mdk/gradle.properties
       - name: Build
         run: cd mdk && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
