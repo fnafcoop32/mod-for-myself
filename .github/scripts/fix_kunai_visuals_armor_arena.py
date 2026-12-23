@@ -318,7 +318,7 @@ final class RiftKunaiProjectileRenderer extends EntityRenderer<RiftKunaiProjecti
 
         // A tiny travelling Phase rift follows the weapon instead of a flat billboard trail.
         poseStack.pushPose();
-        poseStack.translate(0.0F, 0.38F, 0.0F);
+        poseStack.translate(0.0F, -0.65F, 0.0F);
         poseStack.scale(0.23F, 0.31F, 0.23F);
         RiftTearVisual.draw(poseStack.last().pose(), buffers, Vec3.ZERO,
                 0.0F, age, entity.level().getGameTime() + partialTick, 4);
