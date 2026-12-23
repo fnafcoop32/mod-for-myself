@@ -66,15 +66,7 @@ jobs:
           print("Crimson domain duration increased from 30 to 60 seconds.")
           PY
           python .github/scripts/sync_domain_hud_and_toggle.py
-          for f in RiftLord.java Client.java; do
-            echo "===== SOURCE:$f ====="
-            cat "src/main/java/com/example/riftlord/$f" 2>/dev/null || true
-          done
-          for f in rift_staff.json rift_helmet.json rift_chestplate.json rift_leggings.json rift_boots.json; do
-            echo "===== MODEL:$f ====="
-            cat "src/main/resources/assets/riftlord/models/item/$f" 2>/dev/null || true
-          done
-          echo "===== END SOURCE INSPECTION ====="
+          python .github/scripts/customize_combat_staff_armor.py
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
@@ -92,19 +84,26 @@ jobs:
           grep -q 'remainingTicks()' src/main/java/com/example/riftlord/Client.java
           grep -q 'active.collapsing = true' src/main/java/com/example/riftlord/Abilities.java
           grep -q 'private static void sky' src/main/java/com/example/riftlord/StormClient.java
+          grep -q 'BlockStateProperties.WATERLOGGED' src/main/java/com/example/riftlord/Abilities.java
+          grep -q 'Math.abs(t) <= 0.80' src/main/java/com/example/riftlord/Abilities.java
+          grep -q 'surfacePoint(storm, victim.getX(), victim.getZ())' src/main/java/com/example/riftlord/RiftStaff.java
+          grep -q 'new Vec3(target.x, storm.portal.y - 1.5, target.z)' src/main/java/com/example/riftlord/RiftStaff.java
+          grep -q 'diagonalA' src/main/java/com/example/riftlord/StormClient.java
+          grep -q 'sternum_guard' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          grep -q 'forearm_ridge' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
           python - <<'PY'
           import json
           from pathlib import Path
           model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
           assert model["display"]["thirdperson_righthand"]["rotation"] == [-90, 0, 0]
-          assert len(model["elements"]) >= 12
+          assert len(model["elements"]) >= 20
           PY
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.6/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.7/' mdk/gradle.properties
       - name: Build
         run: cd mdk && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
