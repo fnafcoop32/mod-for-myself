@@ -167,12 +167,12 @@ new_random_point = """    private static Vec3 surfacePoint(Storm storm, double x
 
     private static Vec3 randomCrossPoint(Storm storm) {
         var random = storm.level.random;
-        double along = (random.nextDouble() * 2.0 - 1.0) * CROSS_REACH;
-        double across = (random.nextDouble() * 2.0 - 1.0) * 8.0;
-        double diagonal = Math.sqrt(0.5);
-        double dx = (along + across) * diagonal;
-        double dz = (random.nextBoolean() ? along - across : -along + across) * diagonal;
-        return surfacePoint(storm, storm.ground.x + dx, storm.ground.z + dz);
+        double angle = random.nextDouble() * Math.PI * 2.0;
+        // sqrt(r) gives an even density across the whole disk, not a dense center.
+        double radius = Math.sqrt(random.nextDouble()) * TARGET_RADIUS;
+        double x = storm.ground.x + Math.cos(angle) * radius;
+        double z = storm.ground.z + Math.sin(angle) * radius;
+        return surfacePoint(storm, x, z);
     }"""
 staff = replace_once(staff, old_random_point, new_random_point, "X distribution and ground-height helper")
 
@@ -464,6 +464,18 @@ staff_source = replace_once(
     "    private static final double CROSS_REACH = 160.0;",
     "    private static final double CROSS_REACH = 160.0;\n    private static final double IMPACT_RADIUS = 4.5;",
     "staff impact radius constant",
+)
+staff_source = replace_once(
+    staff_source,
+    "    private static final double TARGET_RADIUS = 30.0;",
+    "    private static final double TARGET_RADIUS = 36.0;",
+    "staff target disk radius",
+)
+staff_source = replace_once(
+    staff_source,
+    "for (int i = 0; i < 3; i++)",
+    "for (int i = 0; i < 4; i++)",
+    "staff beams per pulse",
 )
 old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
                     new net.minecraft.world.phys.AABB(target, target).inflate(2.5),
