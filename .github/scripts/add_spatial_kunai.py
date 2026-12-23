@@ -80,9 +80,26 @@ p = JAVA / "RiftMobs.java"
 s = p.read_text(encoding="utf-8")
 stalker = r'''
     static final class RiftStalker extends Monster {
+        private static final int LIFETIME_MIN_TICKS = 4 * 60 * 20;
+        private static final int LIFETIME_MAX_TICKS = 5 * 60 * 20;
+        private int remainingLifetime;
         private int blinkCooldown = 70;
 
-        RiftStalker(EntityType<? extends Monster> type, Level level) { super(type, level); }
+        RiftStalker(EntityType<? extends Monster> type, Level level) {
+            super(type, level);
+            this.remainingLifetime = LIFETIME_MIN_TICKS
+                    + random.nextInt(LIFETIME_MAX_TICKS - LIFETIME_MIN_TICKS + 1);
+        }
+
+        @Override protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+            super.addAdditionalSaveData(tag);
+            tag.putInt("RiftLifetime", remainingLifetime);
+        }
+
+        @Override protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+            super.readAdditionalSaveData(tag);
+            if (tag.contains("RiftLifetime")) remainingLifetime = tag.getInt("RiftLifetime");
+        }
 
         static AttributeSupplier.Builder createAttributes() {
             return Monster.createMonsterAttributes()
@@ -105,11 +122,23 @@ stalker = r'''
 
         @Override public void aiStep() {
             super.aiStep();
-            if (level().isClientSide) return;
+            if (level().isClientSide || !(level() instanceof ServerLevel server)) return;
+
+            if (remainingLifetime > 0) remainingLifetime--;
+            if (remainingLifetime <= 0) {
+                server.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1.0, getZ(),
+                        58, 0.55, 0.9, 0.55, 0.18);
+                server.sendParticles(ParticleTypes.CRIMSON_SPORE, getX(), getY() + 1.0, getZ(),
+                        42, 0.48, 0.8, 0.48, 0.04);
+                server.playSound(null, blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
+                        SoundSource.HOSTILE, 0.9F, 0.72F);
+                discard();
+                return;
+            }
+
             if (blinkCooldown > 0) blinkCooldown--;
             LivingEntity target = getTarget();
-            if (!(level() instanceof ServerLevel server) || target == null || !target.isAlive()
-                    || blinkCooldown > 0 || random.nextInt(42) != 0) return;
+            if (target == null || !target.isAlive() || blinkCooldown > 0 || random.nextInt(42) != 0) return;
             double distance = distanceToSqr(target);
             if (distance < 16.0 || distance > 324.0) return;
 
@@ -172,13 +201,123 @@ p.write_text(s, encoding="utf-8")
 p = JAVA / "RiftMobClientModels.java"
 s = p.read_text(encoding="utf-8")
 renderer = r'''
-    static final class StalkerRenderer extends MobRenderer<RiftMobs.RiftStalker,
-            net.minecraft.client.model.HumanoidModel<RiftMobs.RiftStalker>> {
+    static final class StalkerModel extends HierarchicalModel<RiftMobs.RiftStalker> {
+        static final ModelLayerLocation LAYER = new ModelLayerLocation(
+                ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "rift_stalker"), "main");
+        private final ModelPart root;
+        private final ModelPart head;
+        private final ModelPart body;
+        private final ModelPart leftArm;
+        private final ModelPart rightArm;
+        private final ModelPart leftLeg;
+        private final ModelPart rightLeg;
+        private final ModelPart mantle;
+        private final ModelPart spines;
+
+        StalkerModel(ModelPart root) {
+            this.root = root;
+            this.head = root.getChild("head");
+            this.body = root.getChild("body");
+            this.leftArm = root.getChild("left_arm");
+            this.rightArm = root.getChild("right_arm");
+            this.leftLeg = root.getChild("left_leg");
+            this.rightLeg = root.getChild("right_leg");
+            this.mantle = root.getChild("mantle");
+            this.spines = root.getChild("spines");
+        }
+
+        static LayerDefinition createBodyLayer() {
+            MeshDefinition mesh = new MeshDefinition();
+            PartDefinition root = mesh.getRoot();
+
+            root.addOrReplaceChild("head", CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(-4.5F, -5.0F, -4.5F, 9.0F, 10.0F, 9.0F)
+                    .texOffs(40, 0).addBox(-5.5F, -7.0F, -5.5F, 11.0F, 3.0F, 11.0F)
+                    .texOffs(80, 0).addBox(-7.0F, -5.0F, -1.5F, 2.0F, 7.0F, 3.0F)
+                    .texOffs(90, 0).addBox(5.0F, -5.0F, -1.5F, 2.0F, 7.0F, 3.0F)
+                    .texOffs(100, 0).addBox(-3.5F, 2.0F, -5.1F, 7.0F, 3.0F, 2.0F)
+                    .texOffs(108, 0).addBox(-1.0F, 2.0F, -6.0F, 2.0F, 3.0F, 2.0F),
+                    PartPose.offset(0.0F, -29.0F, 0.0F));
+
+            root.addOrReplaceChild("body", CubeListBuilder.create()
+                    .texOffs(0, 36).addBox(-5.0F, -8.0F, -3.5F, 10.0F, 16.0F, 7.0F)
+                    .texOffs(48, 36).addBox(-6.0F, -3.0F, -4.5F, 12.0F, 8.0F, 2.0F)
+                    .texOffs(76, 36).addBox(-5.5F, 6.0F, -4.0F, 11.0F, 3.0F, 8.0F)
+                    .texOffs(104, 36).addBox(-2.5F, -4.5F, -5.3F, 5.0F, 6.0F, 2.0F),
+                    PartPose.offset(0.0F, -20.0F, 0.0F));
+
+            root.addOrReplaceChild("left_arm", CubeListBuilder.create()
+                    .texOffs(72, 32).addBox(-2.5F, -2.0F, -2.5F, 5.0F, 17.0F, 5.0F)
+                    .texOffs(92, 32).addBox(-4.0F, -4.0F, -4.0F, 8.0F, 7.0F, 8.0F)
+                    .texOffs(72, 56).addBox(-3.0F, 8.0F, -3.5F, 6.0F, 6.0F, 7.0F)
+                    .texOffs(100, 56).addBox(-1.5F, 13.0F, -3.0F, 3.0F, 6.0F, 3.0F),
+                    PartPose.offset(8.0F, -25.0F, 0.0F));
+
+            root.addOrReplaceChild("right_arm", CubeListBuilder.create()
+                    .texOffs(72, 80).addBox(-2.5F, -2.0F, -2.5F, 5.0F, 17.0F, 5.0F)
+                    .texOffs(92, 80).addBox(-4.0F, -4.0F, -4.0F, 8.0F, 7.0F, 8.0F)
+                    .texOffs(72, 104).addBox(-3.0F, 8.0F, -3.5F, 6.0F, 6.0F, 7.0F)
+                    .texOffs(100, 104).addBox(-1.5F, 13.0F, -3.0F, 3.0F, 6.0F, 3.0F),
+                    PartPose.offset(-8.0F, -25.0F, 0.0F));
+
+            root.addOrReplaceChild("left_leg", CubeListBuilder.create()
+                    .texOffs(0, 72).addBox(-2.8F, 0.0F, -2.8F, 5.0F, 13.0F, 6.0F)
+                    .texOffs(24, 72).addBox(-3.5F, 6.0F, -3.5F, 7.0F, 4.0F, 7.0F)
+                    .texOffs(48, 72).addBox(-3.2F, 10.0F, -4.0F, 6.0F, 4.0F, 8.0F),
+                    PartPose.offset(3.0F, -12.0F, 0.0F));
+
+            root.addOrReplaceChild("right_leg", CubeListBuilder.create()
+                    .texOffs(0, 96).addBox(-2.8F, 0.0F, -2.8F, 5.0F, 13.0F, 6.0F)
+                    .texOffs(24, 96).addBox(-3.5F, 6.0F, -3.5F, 7.0F, 4.0F, 7.0F)
+                    .texOffs(48, 96).addBox(-3.2F, 10.0F, -4.0F, 6.0F, 4.0F, 8.0F),
+                    PartPose.offset(-3.0F, -12.0F, 0.0F));
+
+            root.addOrReplaceChild("mantle", CubeListBuilder.create()
+                    .texOffs(64, 72).addBox(-6.0F, -2.0F, 2.5F, 12.0F, 5.0F, 3.0F)
+                    .texOffs(64, 88).addBox(-6.0F, 1.0F, 4.0F, 5.0F, 17.0F, 2.0F)
+                    .texOffs(88, 88).addBox(1.0F, 0.0F, 4.0F, 5.0F, 16.0F, 2.0F)
+                    .texOffs(108, 72).addBox(-7.0F, -1.0F, 1.8F, 3.0F, 10.0F, 3.0F)
+                    .texOffs(116, 72).addBox(4.0F, -3.0F, 1.8F, 3.0F, 12.0F, 3.0F),
+                    PartPose.offset(0.0F, -15.0F, 0.0F));
+
+            root.addOrReplaceChild("spines", CubeListBuilder.create()
+                    .texOffs(104, 8).addBox(-1.5F, -8.0F, 0.0F, 3.0F, 9.0F, 3.0F)
+                    .texOffs(104, 22).addBox(-6.0F, -5.0F, 0.0F, 3.0F, 7.0F, 3.0F)
+                    .texOffs(116, 22).addBox(3.0F, -4.0F, 0.0F, 3.0F, 7.0F, 3.0F)
+                    .texOffs(104, 40).addBox(-4.0F, 1.0F, 0.0F, 2.0F, 6.0F, 2.0F)
+                    .texOffs(112, 40).addBox(2.0F, 1.0F, 0.0F, 2.0F, 6.0F, 2.0F),
+                    PartPose.offset(0.0F, -20.0F, 4.5F));
+
+            return LayerDefinition.create(mesh, 128, 128);
+        }
+
+        @Override public ModelPart root() { return root; }
+
+        @Override public void setupAnim(RiftMobs.RiftStalker entity, float limbSwing, float limbSwingAmount,
+                                        float ageInTicks, float netHeadYaw, float headPitch) {
+            head.yRot = netHeadYaw * ((float) Math.PI / 180.0F);
+            head.xRot = headPitch * ((float) Math.PI / 180.0F) * 0.75F;
+            float walk = Mth.cos(limbSwing * 0.58F) * limbSwingAmount;
+            leftLeg.xRot = walk * 0.9F;
+            rightLeg.xRot = -walk * 0.9F;
+            leftArm.xRot = -walk * 0.48F - 0.18F;
+            rightArm.xRot = walk * 0.48F - 0.28F;
+            leftArm.zRot = 0.12F + 0.05F * Mth.sin(ageInTicks * 0.07F);
+            rightArm.zRot = -0.16F - 0.05F * Mth.sin(ageInTicks * 0.07F);
+            body.xRot = 0.035F * Mth.sin(ageInTicks * 0.08F);
+            body.yRot = 0.025F * Mth.sin(ageInTicks * 0.045F);
+            mantle.xRot = 0.06F + 0.08F * Mth.sin(ageInTicks * 0.11F);
+            mantle.yRot = 0.05F * Mth.sin(ageInTicks * 0.08F);
+            spines.yRot = 0.07F * Mth.sin(ageInTicks * 0.06F);
+            spines.xRot = 0.04F * Mth.cos(ageInTicks * 0.09F);
+        }
+    }
+
+    static final class StalkerRenderer extends MobRenderer<RiftMobs.RiftStalker, StalkerModel> {
         private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
                 RiftLord.ID, "textures/entity/rift_stalker.png");
         StalkerRenderer(EntityRendererProvider.Context context) {
-            super(context, new net.minecraft.client.model.HumanoidModel<>(
-                    context.bakeLayer(net.minecraft.client.model.geom.ModelLayers.PLAYER)), 0.58F);
+            super(context, new StalkerModel(context.bakeLayer(StalkerModel.LAYER)), 0.64F);
         }
         @Override public ResourceLocation getTextureLocation(RiftMobs.RiftStalker entity) { return TEXTURE; }
     }
@@ -199,8 +338,16 @@ s = s.replace(
     '                    new net.minecraft.client.renderer.entity.ThrownItemRenderer<>(ctx));',
     1
 )
+s = s.replace(
+    '            e.registerLayerDefinition(RiftMobClientModels.BladeModel.LAYER, RiftMobClientModels.BladeModel::createBodyLayer);',
+    '            e.registerLayerDefinition(RiftMobClientModels.BladeModel.LAYER, RiftMobClientModels.BladeModel::createBodyLayer);\n'
+    '            e.registerLayerDefinition(RiftMobClientModels.StalkerModel.LAYER, RiftMobClientModels.StalkerModel::createBodyLayer);',
+    1
+)
 if "RIFT_KUNAI_PROJECTILE.get()" not in s or "StalkerRenderer::new" not in s:
     raise SystemExit("Client entity renderers were not registered.")
+if "StalkerModel.LAYER" not in s:
+    raise SystemExit("Stalker model layer definition was not registered.")
 p.write_text(s, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
@@ -588,6 +735,7 @@ final class RiftStalkerManager {
 
             RiftMobs.RiftStalker stalker = new RiftMobs.RiftStalker(RiftLord.RIFT_STALKER.get(), world);
             stalker.moveTo(x + 0.5, feet.getY(), z + 0.5, world.getRandom().nextFloat() * 360.0F, 0.0F);
+            stalker.setPersistenceRequired();
             if (!world.noCollision(stalker)) continue;
             if (!world.addFreshEntity(stalker)) continue;
             stalker.setTarget(player);
@@ -700,39 +848,83 @@ d.polygon([(17, 19), (19, 20), (18, 23), (16, 23)], fill=red_hi)
 d.point((17, 21), fill=(255, 178, 191, 255))
 im.resize((64, 64), Image.Resampling.NEAREST).save(item_dir / "rift_kunai.png")
 
-# A deliberately high-contrast 64x64 player atlas for the Stalker's humanoid rig.
-skin = Image.new("RGBA", (64, 64), (0, 0, 0, 255))
+# A 128x128 custom atlas for the sculpted Stalker: charcoal plates, torn mantle,
+# exposed crimson fissures and a bright core.
+skin = Image.new("RGBA", (128, 128), (12, 8, 17, 255))
 sd = ImageDraw.Draw(skin)
-sd.rectangle((0, 0, 63, 63), fill=(20, 14, 24, 255))
-# Head faces.
-sd.rectangle((0, 0, 31, 15), fill=(31, 22, 35, 255))
-sd.rectangle((8, 8, 15, 15), fill=(42, 29, 43, 255))
-sd.rectangle((9, 11, 10, 12), fill=(255, 25, 62, 255))
-sd.rectangle((13, 11, 14, 12), fill=(255, 25, 62, 255))
-sd.line((8, 14, 15, 14), fill=(117, 12, 39, 255))
-# Torso front and back.
-sd.rectangle((16, 16, 39, 31), fill=(29, 20, 34, 255))
-sd.rectangle((20, 20, 27, 31), fill=(47, 22, 40, 255))
-sd.line((20, 22, 23, 26), fill=(185, 13, 51, 255), width=1)
-sd.line((27, 23, 24, 28), fill=(235, 21, 69, 255), width=1)
-sd.rectangle((24, 23, 25, 25), fill=(255, 56, 95, 255))
-# Arms and legs.
-sd.rectangle((40, 16, 55, 31), fill=(25, 17, 31, 255))
-sd.rectangle((0, 16, 15, 31), fill=(36, 20, 37, 255))
-sd.rectangle((16, 32, 39, 47), fill=(24, 16, 29, 255))
-sd.rectangle((0, 32, 15, 47), fill=(29, 19, 34, 255))
-for box in [(0, 16, 15, 31), (40, 16, 55, 31), (16, 32, 39, 47), (0, 32, 15, 47)]:
-    x1,y1,x2,y2 = box
-    sd.line((x1+2,y1+2,x2-2,y2-2), fill=(133, 10, 44, 255), width=1)
-    sd.line((x1+3,y1+5,x1+7,y1+9), fill=(215, 21, 63, 255), width=1)
-# Outer layer dark accents and crimson seam at joints.
-sd.rectangle((32, 0, 63, 15), fill=(17, 12, 21, 255))
-sd.line((32, 5, 39, 9), fill=(161, 11, 48, 255), width=1)
-sd.line((40, 27, 55, 27), fill=(170, 12, 45, 255), width=1)
-sd.rectangle((56, 16, 63, 31), fill=(20, 13, 25, 255))
-sd.rectangle((40, 32, 63, 47), fill=(23, 15, 28, 255))
-sd.line((42, 35, 61, 43), fill=(123, 8, 39, 255), width=1)
-skin.save(RES / "assets/riftlord/textures/entity/rift_stalker.png")
+dark = (18, 12, 24, 255)
+plate = (31, 21, 37, 255)
+plate_hi = (63, 35, 55, 255)
+red = (139, 8, 39, 255)
+red_hi = (238, 24, 69, 255)
+glow = (255, 66, 104, 255)
+bone = (92, 76, 89, 255)
+
+def panel(box, base, highlight=None):
+    sd.rectangle(box, fill=base)
+    x1, y1, x2, y2 = box
+    sd.line((x1, y1, x2, y1), fill=plate_hi if highlight is None else highlight, width=1)
+    sd.line((x1, y2, x2, y2), fill=dark, width=1)
+
+# Head / crown atlas.
+panel((0, 0, 38, 30), plate)
+for x in (4, 30):
+    sd.line((x, 2, x + 3, 8), fill=bone, width=1)
+    sd.line((x + 3, 8, x + 1, 13), fill=red, width=1)
+sd.rectangle((9, 12, 14, 15), fill=red_hi)
+sd.rectangle((23, 12, 28, 15), fill=red_hi)
+sd.line((10, 13, 13, 13), fill=glow, width=1)
+sd.line((24, 13, 27, 13), fill=glow, width=1)
+sd.line((17, 18, 20, 20), fill=red, width=1)
+sd.line((15, 23, 22, 23), fill=bone, width=1)
+panel((40, 0, 70, 26), dark, red)
+for x in range(42, 70, 6):
+    sd.line((x, 2, x + 3, 12), fill=plate_hi, width=2)
+panel((80, 0, 127, 28), plate)
+for x in (84, 96, 108, 120):
+    sd.line((x, 4, x + 4, 20), fill=red, width=1)
+
+# Torso plating and ribs.
+panel((0, 36, 44, 66), dark)
+panel((48, 36, 76, 58), plate, red)
+for y in (40, 46, 52):
+    sd.line((50, y, 73, y + 2), fill=bone, width=1)
+sd.line((58, 38, 58, 57), fill=red_hi, width=2)
+sd.line((64, 40, 64, 54), fill=red, width=2)
+panel((104, 36, 127, 64), dark, red_hi)
+sd.polygon([(115, 38), (123, 44), (121, 57), (115, 62), (109, 55), (107, 44)], fill=red)
+sd.polygon([(115, 41), (120, 45), (118, 54), (115, 58), (112, 53), (111, 45)], fill=glow)
+sd.point((115, 49), fill=(255, 220, 227, 255))
+
+# Arms, gauntlets and shoulder plates.
+for box, base in [((72, 32, 90, 60), plate), ((92, 32, 110, 60), dark),
+                  ((72, 80, 90, 108), dark), ((92, 80, 110, 108), plate)]:
+    panel(box, base)
+    x1, y1, x2, y2 = box
+    for y in range(y1 + 4, y2 - 2, 6):
+        sd.line((x1 + 2, y, x2 - 2, y + 2), fill=red, width=1)
+for box in [(92, 62, 108, 77), (112, 80, 127, 104)]:
+    panel(box, plate_hi, red_hi)
+    sd.line((box[0] + 2, box[1] + 3, box[2] - 2, box[3] - 3), fill=red, width=2)
+
+# Leg armor, knees and heavy boots.
+panel((0, 72, 22, 102), plate)
+panel((24, 72, 46, 102), dark)
+for x in (5, 11, 17, 29, 35, 41):
+    sd.line((x, 75, x - 2, 98), fill=red if x % 2 else bone, width=1)
+panel((48, 72, 62, 96), plate_hi, red)
+panel((64, 72, 82, 98), dark, plate_hi)
+
+# Torn rear mantle and spine shards: alternating charcoal cloth and crimson seams.
+panel((64, 104, 92, 127), dark, red)
+panel((96, 108, 127, 127), plate)
+for x in range(66, 92, 5):
+    sd.line((x, 106, x + 2, 125), fill=red if x % 2 else bone, width=1)
+for x in (99, 107, 115, 123):
+    sd.line((x, 110, x + 3, 124), fill=red_hi, width=1)
+sd.line((2, 110, 20, 126), fill=red, width=2)
+sd.line((24, 108, 42, 126), fill=plate_hi, width=2)
+
 
 # ---------------------------------------------------------------------------
 # Crafting and language.
