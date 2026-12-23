@@ -395,7 +395,7 @@ final class RiftIntroClient {
         var buffers = mc.renderBuffers().bufferSource();
         float visualAge = active ? ticks + partial : portalAge + partial;
         RiftTearVisual.draw(pose.last().pose(), buffers, Vec3.ZERO, introYaw,
-                visualAge, mc.level.getGameTime() + partial, 2400);
+                visualAge, visualAge, 2400);
         Fx.end(buffers);
         pose.popPose();
     }
