@@ -71,66 +71,7 @@ jobs:
           python .github/scripts/add_spatial_kunai.py
           python .github/scripts/fix_assets_armor_audit.py
           python .github/scripts/fix_kunai_clock.py
-          test -f src/main/java/com/example/riftlord/RiftKunaiProjectile.java
-          test -f src/main/java/com/example/riftlord/RiftKunaiManager.java
-          test -f src/main/java/com/example/riftlord/RiftStalkerManager.java
-          grep -q 'APPEAR_CHANCE = 0.12F' src/main/java/com/example/riftlord/RiftStalkerManager.java
-          grep -q 'LIFETIME_MIN_TICKS = 4 \* 60 \* 20' src/main/java/com/example/riftlord/RiftMobs.java
-          grep -q 'remainingLifetime <= 0' src/main/java/com/example/riftlord/RiftMobs.java
-          grep -q 'StalkerModel.LAYER' src/main/java/com/example/riftlord/Client.java
-          grep -q 'RiftMobClientModels.StalkerModel::createBodyLayer' src/main/java/com/example/riftlord/Client.java
-          grep -q 'CORE_DROP_CHANCE = 0.33F' src/main/java/com/example/riftlord/RiftStalkerManager.java
-          grep -q 'stayTicks < MIN_RIFT_STAY' src/main/java/com/example/riftlord/RiftStalkerManager.java
-          grep -q 'origin.distanceToSqr(position()) > 48.0 \* 48.0' src/main/java/com/example/riftlord/RiftKunaiProjectile.java
-          grep -q 'RiftKunaiManager.use(serverPlayer)' src/main/java/com/example/riftlord/RiftKunaiItem.java
-          test -f src/main/resources/data/riftlord/recipe/rift_kunai.json
-          test -f src/main/resources/assets/riftlord/models/item/rift_kunai.json
-          test -f src/main/java/com/example/riftlord/RiftStaff.java
-          test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
-          test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
-          test -f src/main/resources/assets/riftlord/models/item/rift_staff.json
-          test -f src/main/resources/assets/riftlord/models/block/netherite_refinery.json
-          test -f src/main/resources/data/riftlord/recipe/refined_netherite_from_smelting.json
-          grep -q 'ctx.enqueueWork' src/main/java/com/example/riftlord/RiftLord.java
-          grep -q 'anchor.translateAndRotate(poseStack)' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
-          grep -q 'List.copyOf(ACTIVE)' src/main/java/com/example/riftlord/StormClient.java
-          ! grep -q 'darkFor(buffers)' src/main/java/com/example/riftlord/StormClient.java
-          grep -q 'DURATION = 480, FALL = 24' src/main/java/com/example/riftlord/RiftStaff.java
-          grep -q 'storm.age % 3 == 0' src/main/java/com/example/riftlord/RiftStaff.java
-          grep -q 'volley < 3' src/main/java/com/example/riftlord/RiftStaff.java
-          grep -q 'BEAM_SCALE = 2.5' src/main/java/com/example/riftlord/StormClient.java
-          grep -q 'remainingTicks()' src/main/java/com/example/riftlord/Client.java
-          grep -q 'active.collapsing = true' src/main/java/com/example/riftlord/Abilities.java
-          grep -q 'private static void sky' src/main/java/com/example/riftlord/StormClient.java
-          grep -q 'BlockStateProperties.WATERLOGGED' src/main/java/com/example/riftlord/Abilities.java
-          grep -q 'Math.abs(t) <= 0.80' src/main/java/com/example/riftlord/Abilities.java
-          grep -q 'surfacePoint(storm, victim.getX(), victim.getZ())' src/main/java/com/example/riftlord/RiftStaff.java
-          grep -q 'new Vec3(target.x, storm.portal.y - 1.5, target.z)' src/main/java/com/example/riftlord/RiftStaff.java
-          test -f src/main/resources/data/riftlord/recipe/netherite_refinery.json
-          test -f src/main/resources/data/riftlord/recipe/refining_raw_iron.json
-          test -f src/main/resources/data/riftlord/recipe/refining_ancient_debris.json
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
-          assert model["parent"] == "minecraft:item/handheld"
-          assert len(model["elements"]) == 1
-          recipe = json.loads(Path("src/main/resources/data/riftlord/recipe/netherite_refinery.json").read_text())
-          assert recipe["pattern"] == ["ANA", "CBC", "GRG"]
-          for path in Path("src/main/resources/data/riftlord/recipe").glob("refining_*.json"):
-              json.loads(path.read_text())
-          PY
-          grep -q 'diagonalA' src/main/java/com/example/riftlord/StormClient.java
-          grep -q 'armGeometry.x += sideOffset' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
-          grep -q 'FurnaceMenu' src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
-          grep -q 'IMPACT_RADIUS = 4.5' src/main/java/com/example/riftlord/RiftStaff.java
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
-          assert model["display"]["thirdperson_righthand"]["rotation"] == [-90, 0, 0]
-          assert len(model["elements"]) == 1
-          PY
+          python .github/scripts/final_build_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
