@@ -66,9 +66,13 @@ jobs:
           print("Crimson domain duration increased from 30 to 60 seconds.")
           PY
           python .github/scripts/sync_domain_hud_and_toggle.py
-          for f in Abilities.java RiftStaff.java StormClient.java BloodMonarchArmorLayer.java RiftGear.java RiftPlayerModel.java MeleeSlashFx.java SlashFx.java; do
+          for f in RiftLord.java; do
             echo "===== SOURCE:$f ====="
             cat "src/main/java/com/example/riftlord/$f" 2>/dev/null || true
+          done
+          for f in rift_staff.json rift_helmet.json rift_chestplate.json rift_leggings.json rift_boots.json; do
+            echo "===== MODEL:$f ====="
+            cat "src/main/resources/assets/riftlord/models/item/$f" 2>/dev/null || true
           done
           echo "===== END SOURCE INSPECTION ====="
           test -f src/main/java/com/example/riftlord/RiftStaff.java
