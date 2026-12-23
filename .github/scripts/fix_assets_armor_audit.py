@@ -471,12 +471,12 @@ for facing, rotation in expected_rotations.items():
         raise SystemExit(f"Crimson Furnace {facing} rotation should be {rotation} degrees.")
 
 checks = {
-    "RiftLord.java": ["RIFT_STALKER_SPAWN_EGG", "out.accept(RIFT_STALKER_SPAWN_EGG.get())"],
+    "RiftLord.java": ["RIFT_STALKER = ENTITY_TYPES.register", "e.put(RIFT_STALKER.get(),", "RIFT_STALKER_SPAWN_EGG", "out.accept(RIFT_STALKER_SPAWN_EGG.get())"],
     "Client.java": ["StalkerRenderer::new", "StalkerModel.LAYER"],
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F"],
     "RiftMobs.java": ["LIFETIME_MIN_TICKS = 4 * 60 * 20", "remainingLifetime <= 0", "removeWhenFarAway"],
     "RiftKunaiManager.java": ["targetY = origin.getY()", "COOLDOWN_UNTIL.put(id, now + 100L)"],
-    "BloodMonarchArmorLayer.java": ["anchor.translateAndRotate(poseStack)", "renderAttached(poseStack"],
+    "BloodMonarchArmorLayer.java": ["anchor.translateAndRotate(poseStack)", "renderAttached(poseStack", "leftShard.setPos"],
     "RiftRefineryBlock.java": ["extends FurnaceBlock"],
     "RiftRefineryBlockEntity.java": ["return new FurnaceMenu(id, inventory, this, dataAccess);"],
 }
