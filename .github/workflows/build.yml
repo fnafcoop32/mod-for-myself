@@ -17,20 +17,6 @@ jobs:
           rm -rf src
           unzip -q riftlord_src.zip
           test -f src/main/java/com/example/riftlord/RiftMonster.java
-      - name: Inspect intro rendering integration points
-        shell: bash
-        run: |
-          echo '--- CLIENT INIT AND EVENTS ---'
-          sed -n '420,560p' src/main/java/com/example/riftlord/Client.java
-          echo '--- PHASE CLIENT ---'
-          sed -n '1,180p' src/main/java/com/example/riftlord/PhaseClient.java
-          echo '--- RIFT TEAR VISUAL ---'
-          sed -n '1,220p' src/main/java/com/example/riftlord/RiftTearVisual.java
-          echo '--- STORM CLIENT ---'
-          sed -n '1,220p' src/main/java/com/example/riftlord/StormClient.java
-          echo '--- PAYLOAD EXAMPLES ---'
-          sed -n '1,140p' src/main/java/com/example/riftlord/DomainFxPayload.java
-          sed -n '1,100p' src/main/java/com/example/riftlord/FxPayload.java
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
       - name: Apply Rift Lord upgrades
@@ -88,13 +74,14 @@ jobs:
           python .github/scripts/fix_kunai_clock.py
           python .github/scripts/fix_kunai_visuals_armor_arena.py
           python .github/scripts/fix_weapon_furnace_rift_animation.py
+          python .github/scripts/add_world_intro.py
           python .github/scripts/final_build_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.13/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.14/' mdk/gradle.properties
       - name: Build
         run: cd mdk && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
