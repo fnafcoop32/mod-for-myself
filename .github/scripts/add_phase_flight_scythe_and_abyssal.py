@@ -985,6 +985,84 @@ lord = replace_once(
 )
 lord_path.write_text(lord, encoding="utf-8")
 
+# Redraw the flying scythe slash as a jagged, layered rift blade. Its local
+# client trajectory uses the same deterministic seed and speed as the server hit trace.
+slash_fx_path = JAVA / "SlashFx.java"
+slash_fx = slash_fx_path.read_text(encoding="utf-8")
+slash_fx = replace_once(
+    slash_fx,
+    "        return (int) Math.ceil(fx.range() / (fx.big() ? 6 : 3)) + (fx.big() ? 14 : 4);",
+    "        return fx.tilt() == 99 ? (int) Math.ceil(fx.range() / 1.55) + 4"
+    " : (int) Math.ceil(fx.range() / (fx.big() ? 6 : 3)) + (fx.big() ? 14 : 4);",
+    "scythe slash client lifetime"
+)
+slash_fx = replace_once(
+    slash_fx,
+    "            double dist = Math.min(fx.range(), age * (fx.big() ? 6 : 3));",
+    "            double dist = Math.min(fx.range(), age * (fx.tilt() == 99 ? 1.55 : (fx.big() ? 6 : 3)));",
+    "scythe slash client travel speed"
+)
+slash_fx = replace_once(
+    slash_fx,
+    "            Vec3 center = fx.start().add(f.scale(dist));",
+    """            double chaosPhase = (Math.sin(fx.start().x * 11.7 + fx.start().y * 7.9 + fx.start().z * 5.3)
+                    * 0.5 + 0.5) * Math.PI * 2.0;
+            Vec3 up = f.cross(side).normalize();
+            double lateral = Math.sin(dist * 0.58 + chaosPhase) * 0.78
+                    + Math.sin(dist * 1.31 - chaosPhase * 1.7) * 0.24;
+            double vertical = Math.sin(dist * 0.83 + chaosPhase * 0.63) * 0.36
+                    + Math.cos(dist * 1.73 - chaosPhase) * 0.13;
+            Vec3 center = fx.start().add(f.scale(dist));
+            if (fx.tilt() == 99) center = center.add(side.scale(lateral)).add(up.scale(vertical));""",
+    "scythe slash visual path"
+)
+slash_fx = replace_once(
+    slash_fx,
+    "            double roll = fx.tilt() == 0 ? 0.25 : fx.tilt() * 0.32;",
+    "            double roll = fx.tilt() == 99 ? 0.0 : (fx.tilt() == 0 ? 0.25 : fx.tilt() * 0.32);",
+    "chaotic slash orientation"
+)
+slash_fx = replace_once(
+    slash_fx,
+    "            if (!fx.big()) {",
+    """            if (fx.tilt() == 99) {
+                double width = (3.15 + 0.75 * Math.sin(age * 0.92)) * (0.90 + 0.10 * Math.sin(age * 0.37));
+                chaoticArc(vc, m, center, across, f, width, age, chaosPhase, alpha);
+            } else if (!fx.big()) {""",
+    "custom jagged scythe slash render"
+)
+slash_method = """    private static void chaoticArc(VertexConsumer vc, Matrix4f matrix, Vec3 center,
+                                   Vec3 across, Vec3 forward, double width,
+                                   float age, double phase, int alpha) {
+        // Three nested cuts: a near-black violet shadow, a crimson-violet body,
+        // and a narrow hot edge. The offset fragments keep the silhouette ragged.
+        arc(vc, matrix, center, across, forward, width * 1.16, 0.92,
+                36, 5, 48, alpha / 3);
+        arc(vc, matrix, center, across, forward, width, 0.43,
+                142, 8, 63, alpha * 3 / 4);
+        arc(vc, matrix, center, across, forward, width * 0.76, 0.13,
+                255, 108, 154, alpha);
+        Vec3 up = forward.cross(across).normalize();
+        for (int i = 0; i < 7; i++) {
+            double t = -0.82 + i * 0.273;
+            double sign = (i & 1) == 0 ? 1.0 : -1.0;
+            double jitter = Math.sin(i * 5.73 + phase + age * 0.23);
+            Vec3 a = center.add(across.scale(t * width))
+                    .subtract(forward.scale(t * t * width * 0.56));
+            Vec3 b = a.add(across.scale(sign * (0.18 + Math.abs(jitter) * 0.26)))
+                    .add(up.scale(jitter * 0.24))
+                    .subtract(forward.scale(0.35 + (i % 3) * 0.13));
+            DomainRender.line(vc, matrix, a, b, up, 0.055,
+                    255, 65 + (i % 3) * 20, 112 + (i % 2) * 34, alpha * 3 / 4);
+        }
+    }
+
+"""
+if slash_fx.count("    private static void arc(") != 1:
+    raise SystemExit("SlashFx arc helper was not found exactly once.")
+slash_fx = slash_fx.replace("    private static void arc(", slash_method + "    private static void arc(", 1)
+slash_fx_path.write_text(slash_fx, encoding="utf-8")
+
 # ---------------------------------------------------------------------------
 # Stalker model: replace the old short, narrow rig with a taller, long-limbed
 # silhouette, crown-like horns, hooked claws, a ribbed torso and torn mantle.
