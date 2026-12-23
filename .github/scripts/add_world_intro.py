@@ -148,13 +148,6 @@ final class RiftIntro {
                 new RiftIntroPayload(false, yaw, pitch, 0.0, 0.0, 0.0));
     }
 
-    private static void playSound(Minecraft mc, net.minecraft.sounds.SoundEvent sound,
-                                  float volume, float pitch) {
-        if (mc.level == null || mc.player == null) return;
-        mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                sound, net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
-    }
-
     private static float cinematicPitch(float tick) {
         if (tick < 24.0F) return lerp(-82.0F, -58.0F, smooth(tick / 24.0F));
         if (tick < 62.0F) return lerp(-58.0F, 18.0F, smooth((tick - 24.0F) / 38.0F));
@@ -398,6 +391,21 @@ final class RiftIntroClient {
                 visualAge, visualAge, 2400);
         Fx.end(buffers);
         pose.popPose();
+    }
+
+    private static void playSound(Minecraft mc, net.minecraft.sounds.SoundEvent sound,
+                                  float volume, float pitch) {
+        if (mc.level == null || mc.player == null) return;
+        mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+                sound, net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
+    }
+
+    private static void playSound(Minecraft mc,
+                                  net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound,
+                                  float volume, float pitch) {
+        if (mc.level == null || mc.player == null) return;
+        mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+                sound, net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
     }
 
     private static float cinematicPitch(float tick) {
