@@ -807,7 +807,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 final class RiftWolfRiftRenderer extends EntityRenderer<RiftWolfRift> {
@@ -830,16 +829,16 @@ final class RiftWolfRiftRenderer extends EntityRenderer<RiftWolfRift> {
             poseStack.scale(width, height, 1.0F);
             VertexConsumer out = buffer.getBuffer(RenderType.entityTranslucent(TEXTURE));
             PoseStack.Pose pose = poseStack.last();
-            Matrix4f matrix = pose.pose(); Matrix3f normal = pose.normal();
+            Matrix4f matrix = pose.pose();
             int light = LightTexture.FULL_BRIGHT;
             out.addVertex(matrix, -0.5F, -0.5F, 0.0F).setColor(255,255,255,alpha)
-                    .setUv(0.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(normal,0,0,1);
+                    .setUv(0.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose,0.0F,0.0F,1.0F);
             out.addVertex(matrix, 0.5F, -0.5F, 0.0F).setColor(255,255,255,alpha)
-                    .setUv(1.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(normal,0,0,1);
+                    .setUv(1.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose,0.0F,0.0F,1.0F);
             out.addVertex(matrix, 0.5F, 0.5F, 0.0F).setColor(255,255,255,alpha)
-                    .setUv(1.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(normal,0,0,1);
+                    .setUv(1.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose,0.0F,0.0F,1.0F);
             out.addVertex(matrix, -0.5F, 0.5F, 0.0F).setColor(255,255,255,alpha)
-                    .setUv(0.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(normal,0,0,1);
+                    .setUv(0.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose,0.0F,0.0F,1.0F);
             poseStack.popPose();
         }
         super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
@@ -1047,6 +1046,8 @@ for i in range(38):
     rd.polygon([(x,y),(x+rng.randint(-3,3),y+length),(x+rng.randint(2,6),y+length//2)],
                fill=rng.choice([(16,11,17,245),(37,10,19,255),(125,5,28,255)]))
     if i%3==0: rd.point((x+2,y+2),fill=(255,55,77,255))
+rift_texture_dir = ASSETS / "textures/entity"
+rift_texture_dir.mkdir(parents=True, exist_ok=True)
 rift_img.save(rift_texture_dir/"rift_wolf_rift.png")
 
 for locale,entries in {
