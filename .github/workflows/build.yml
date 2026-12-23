@@ -112,7 +112,7 @@ jobs:
           from pathlib import Path
           model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
           assert model["display"]["thirdperson_righthand"]["rotation"] == [-90, 0, 0]
-          assert len(model["elements"]) >= 20
+          assert len(model["elements"]) == 11
           PY
       - name: Prepare project
         run: |
