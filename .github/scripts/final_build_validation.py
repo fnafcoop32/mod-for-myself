@@ -199,7 +199,7 @@ try:
         errors.append("Native Rift Scythe crafting recipe produces the wrong item")
     obj = (ASSETS / "models/item/rift_scythe.obj").read_text(encoding="utf-8")
     mtl = (ASSETS / "models/item/rift_scythe.mtl").read_text(encoding="utf-8")
-    if obj.count("\\nf ") < 40 or obj.count("\\nvt ") != obj.count("\\nf ") * 3:
+    if obj.count("\nf ") < 40 or obj.count("\nvt ") != obj.count("\nf ") * 3:
         errors.append("Native Rift Scythe OBJ mesh is missing geometry or UV coordinates")
     if "mtllib rift_scythe.mtl" not in obj or "map_Kd #texture0" not in mtl:
         errors.append("Native Rift Scythe OBJ/MTL texture linkage is incomplete")
