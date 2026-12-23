@@ -91,12 +91,12 @@ stalker = r'''
                     + random.nextInt(LIFETIME_MAX_TICKS - LIFETIME_MIN_TICKS + 1);
         }
 
-        @Override protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        @Override public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
             super.addAdditionalSaveData(tag);
             tag.putInt("RiftLifetime", remainingLifetime);
         }
 
-        @Override protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        @Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
             super.readAdditionalSaveData(tag);
             if (tag.contains("RiftLifetime")) remainingLifetime = tag.getInt("RiftLifetime");
         }
