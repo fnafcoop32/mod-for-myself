@@ -255,6 +255,7 @@ abilities = replace_once(
         int age;
         boolean oldNoGravity;
         boolean oldNoAi;
+        boolean oldInvisible;
         final int flightRiftId;
         final int originRiftId;
         final int rearRiftId;
@@ -305,6 +306,8 @@ abilities = replace_once(
     private static void scytheAirSlash(Player player) {
         if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
                 || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+        // The slash is a charged attack, just like a fully recovered vanilla sword swing.
+        if (player.getAttackStrengthScale(0.5F) < 0.999F) return;
         long now = level.getGameTime();
         if (now < SCYTHE_SLASH_READY.getOrDefault(player.getUUID(), 0L)) return;
         SCYTHE_SLASH_READY.put(player.getUUID(), now + 9L);
@@ -325,14 +328,15 @@ abilities = replace_once(
         slash.speed = 1.55;
         slash.width = 0.82;
         slash.chaotic = true;
-        slash.chaosPhase = (player.getUUID().getLeastSignificantBits() & 0xFFFFL)
-                * (Math.PI * 2.0 / 65535.0);
+        slash.chaosPhase = (Math.sin(start.x * 11.7 + start.y * 7.9 + start.z * 5.3) * 0.5 + 0.5)
+                * Math.PI * 2.0;
         slash.damage = (float) Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
         slash.breaks = false;
         slash.big = false;
         slash.stopOnCollision = true;
         slash.startTick = now;
         FLYING.add(slash);
+        player.resetAttackStrengthTicker();
         player.swing(InteractionHand.MAIN_HAND, true);
         playPose(player, 8);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
@@ -409,7 +413,7 @@ abilities = replace_once(
         float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));
         float heightScale = (float) Math.max(0.42, Math.min(2.2, fullHeight / 3.4));
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(pull.owner,
-                new ScytheRiftPayload(id, open ? 0 : 1, center, pull.owner.getYRot(),
+                new ScytheRiftPayload(id, open ? 0 : 2, center, pull.owner.getYRot(),
                         widthScale, heightScale));
     }
 
@@ -440,6 +444,8 @@ abilities = replace_once(
         pull.rearRift = pull.victimStart.add(pull.direction.scale(behind));
         pull.oldNoGravity = victim.isNoGravity();
         pull.oldNoAi = victim.isNoAi();
+        pull.oldInvisible = victim.isInvisible();
+        victim.setInvisible(true);
         victim.setNoGravity(true);
         victim.setNoAi(true);
         victim.setDeltaMovement(Vec3.ZERO);
@@ -457,6 +463,7 @@ abilities = replace_once(
     private static void releaseScytheVictim(ScythePull pull, boolean stun) {
         Mob victim = pull.victim;
         if (victim == null || victim.isRemoved()) return;
+        victim.setInvisible(pull.oldInvisible);
         victim.setNoGravity(pull.oldNoGravity);
         victim.setNoAi(pull.oldNoAi);
         victim.setDeltaMovement(Vec3.ZERO);
@@ -676,7 +683,11 @@ new_fly = """    static void fly() {
             for (double s = f.done; s <= next; s += 0.5) {
                 double w = f.width * Math.min(1, 0.25 + s / 5);
                 for (double t = -1; t <= 1; t += 0.5 / Math.max(1, w)) {
-                    Vec3 at = f.start.add(f.dir.scale(s - t * t * w * 0.6)).add(f.across.scale(t * w));
+                    Vec3 center = f.chaotic ? chaoticSlashPoint(f, s) : f.start.add(f.dir.scale(s));
+                    Vec3 up = f.dir.cross(f.across).normalize();
+                    Vec3 at = center.add(f.dir.scale(-t * t * w * 0.6))
+                            .add(f.across.scale(t * w))
+                            .add(up.scale(f.chaotic ? Math.sin(s * 0.92 + f.chaosPhase) * 0.12 : 0.0));
                     if (at.subtract(f.start).dot(f.dir) < 0) continue;
                     strike(f, at);
                     if (f.stopOnCollision && !f.hit.isEmpty()) {
