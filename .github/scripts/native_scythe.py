@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move the generated Rift Scythe from the temporary KubeJS workspace into Rift Lord itself."""
+"""Move the generated Rift Scythe from the temporary temporary scythe stage workspace into Rift Lord itself."""
 from pathlib import Path
 import json
 import shutil
@@ -8,9 +8,9 @@ from PIL import Image
 JAVA = Path("src/main/java/com/example/riftlord")
 RES = Path("src/main/resources")
 ASSETS = RES / "assets/riftlord"
-KUBE = Path("kubejs/assets/kubejs")
-SRC_MODELS = KUBE / "models/item"
-SRC_TEXTURES = KUBE / "textures/item"
+STAGING = Path("build-assets/scythe")
+SRC_MODELS = STAGING / "models/item"
+SRC_TEXTURES = STAGING / "textures/item"
 DST_MODELS = ASSETS / "models/item"
 DST_TEXTURES = ASSETS / "textures/item"
 SCYTHE = "rift_scythe"
@@ -47,7 +47,7 @@ textures["particle"] = "riftlord:item/rift_scythe"
     json.dumps(model, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 
-# Native 1.21 item definition: no KubeJS item registry is involved.
+# Native 1.21 item definition: no temporary scythe stage item registry is involved.
 item_def = ASSETS / "items" / f"{SCYTHE}.json"
 item_def.parent.mkdir(parents=True, exist_ok=True)
 item_def.write_text(json.dumps({
@@ -77,7 +77,7 @@ if "out.accept(RIFT_SCYTHE.get());" not in source:
     )
 java_path.write_text(source, encoding="utf-8")
 
-# Retain the former KubeJS crafting recipe as a regular datapack recipe.
+# Retain the former temporary scythe stage crafting recipe as a regular datapack recipe.
 recipe_dir = RES / "data/riftlord/recipe"
 recipe_dir.mkdir(parents=True, exist_ok=True)
 recipe = {
@@ -109,7 +109,7 @@ for filename, label in translations.items():
     data["item.riftlord.rift_scythe"] = label
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-# Confirm the final atlas and OBJ are valid before the KubeJS workspace is removed.
+# Confirm the final atlas and OBJ are valid before the temporary scythe stage workspace is removed.
 obj = (DST_MODELS / f"{SCYTHE}.obj").read_text(encoding="utf-8")
 mtl = (DST_MODELS / f"{SCYTHE}.mtl").read_text(encoding="utf-8")
 if obj.count("\nf ") < 40 or obj.count("\nvt ") != obj.count("\nf ") * 3:
@@ -123,8 +123,8 @@ with Image.open(DST_TEXTURES / f"{SCYTHE}.png") as texture:
     if alpha[255] != 128 * 128:
         raise SystemExit("Rift Scythe atlas must be fully opaque.")
 
-# The KubeJS workspace was only used as a temporary asset-generation staging area.
-# No KubeJS scripts, dependencies, or Blockbench package are installed with the mod.
-shutil.rmtree(Path("kubejs"), ignore_errors=True)
+# The temporary scythe stage workspace was only used as a temporary asset-generation staging area.
+# No temporary scythe stage scripts, dependencies, or Blockbench package are installed with the mod.
+shutil.rmtree(Path("build-assets"), ignore_errors=True)
 
-print("Native Rift Scythe registered: Java item, recipe, language, OBJ/MTL and 128x128 texture. Temporary KubeJS workspace removed.")
+print("Native Rift Scythe registered: Java item, recipe, language, OBJ/MTL and 128x128 texture. Temporary temporary scythe stage workspace removed.")
