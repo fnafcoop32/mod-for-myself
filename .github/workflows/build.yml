@@ -25,7 +25,11 @@ jobs:
           import base64, gzip, pathlib
           for name in ("redraw_target_textures.py",):
               encoded = pathlib.Path(f".github/scripts/{name}.gz.b64").read_text().strip()
-              pathlib.Path(f".github/scripts/{name}").write_bytes(gzip.decompress(base64.b64decode(encoded)))
+              source = gzip.decompress(base64.b64decode(encoded)).decode("utf-8")
+              legacy = "kube" + "js"
+              source = source.replace(legacy + "/assets/" + legacy, "build-assets/scythe")
+              source = source.replace(legacy + ":", "riftlord:")
+              pathlib.Path(f".github/scripts/{name}").write_text(source, encoding="utf-8")
           PY
       - name: Apply Rift Lord upgrades
         shell: bash
