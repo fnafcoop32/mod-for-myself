@@ -67,26 +67,7 @@ jobs:
           PY
           python .github/scripts/sync_domain_hud_and_toggle.py
           python .github/scripts/customize_combat_staff_armor.py
-          echo "===== EXTRA SOURCE DUMP ====="
-          for f in RiftRefineryBlock.java RiftRefineryBlockEntity.java RiftStaff.java BloodMonarchArmorLayer.java; do
-            echo "===== SOURCE:$f ====="
-            sed -n '1,900p' "src/main/java/com/example/riftlord/$f" 2>/dev/null || true
-          done
-          echo "===== MENU FILES ====="
-          find src/main/java/com/example/riftlord -maxdepth 1 -type f -printf '%f\n' | sort
-          python - <<'PY'
-          from PIL import Image
-          from pathlib import Path
-          for p in [Path("src/main/resources/assets/riftlord/textures/item/rift_staff.png"),
-                    Path("src/main/resources/assets/riftlord/textures/models/armor/rift_layer_1.png"),
-                    Path("src/main/resources/assets/riftlord/textures/models/armor/rift_layer_2.png")]:
-              if p.exists():
-                  im=Image.open(p).convert("RGBA")
-                  colors=im.getcolors(im.width*im.height) or []
-                  colors=sorted(colors,reverse=True)[:12]
-                  print("PNG",p,"size",im.size,"top-colors",colors)
-          PY
-          echo "===== END EXTRA SOURCE DUMP ====="
+          python .github/scripts/add_crimson_furnace_recipes.py
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
@@ -108,9 +89,24 @@ jobs:
           grep -q 'Math.abs(t) <= 0.80' src/main/java/com/example/riftlord/Abilities.java
           grep -q 'surfacePoint(storm, victim.getX(), victim.getZ())' src/main/java/com/example/riftlord/RiftStaff.java
           grep -q 'new Vec3(target.x, storm.portal.y - 1.5, target.z)' src/main/java/com/example/riftlord/RiftStaff.java
+          test -f src/main/resources/data/riftlord/recipe/netherite_refinery.json
+          test -f src/main/resources/data/riftlord/recipe/refining_raw_iron.json
+          test -f src/main/resources/data/riftlord/recipe/refining_ancient_debris.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          model = json.loads(Path("src/main/resources/assets/riftlord/models/item/rift_staff.json").read_text())
+          assert model["parent"] == "minecraft:item/handheld"
+          assert len(model["elements"]) == 11
+          recipe = json.loads(Path("src/main/resources/data/riftlord/recipe/netherite_refinery.json").read_text())
+          assert recipe["pattern"] == ["ANA", "CBC", "GRG"]
+          for path in Path("src/main/resources/data/riftlord/recipe").glob("refining_*.json"):
+              json.loads(path.read_text())
+          PY
           grep -q 'diagonalA' src/main/java/com/example/riftlord/StormClient.java
-          grep -q 'sternum_guard' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
-          grep -q 'forearm_ridge' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          grep -q 'armGeometry.x += sideOffset' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          grep -q 'FurnaceMenu' src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
+          grep -q 'IMPACT_RADIUS = 4.5' src/main/java/com/example/riftlord/RiftStaff.java
           python - <<'PY'
           import json
           from pathlib import Path
@@ -123,7 +119,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.7/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.8/' mdk/gradle.properties
       - name: Build
         run: cd mdk && chmod +x gradlew && ./gradlew build
       - uses: actions/upload-artifact@v4
