@@ -53,7 +53,7 @@ menu_methods = r'''
     }
 
     @Override
-    public net.minecraft.world.InteractionResult useItemOn(
+    public net.minecraft.world.ItemInteractionResult useItemOn(
             net.minecraft.world.item.ItemStack stack,
             net.minecraft.world.level.block.state.BlockState state,
             net.minecraft.world.level.Level level,
@@ -61,7 +61,16 @@ menu_methods = r'''
             net.minecraft.world.entity.player.Player player,
             net.minecraft.world.InteractionHand hand,
             net.minecraft.world.phys.BlockHitResult hit) {
-        return openRefineryMenu(level, pos, player);
+        if (level.isClientSide) {
+            return net.minecraft.world.ItemInteractionResult.SUCCESS;
+        }
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer
+                && level.getBlockEntity(pos) instanceof net.minecraft.world.MenuProvider provider) {
+            serverPlayer.openMenu(provider);
+            serverPlayer.awardStat(net.minecraft.stats.Stats.INTERACT_WITH_FURNACE);
+            return net.minecraft.world.ItemInteractionResult.CONSUME;
+        }
+        return net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 '''
 if "openRefineryMenu(" not in block:
@@ -382,7 +391,8 @@ if "StormClient::render" not in client:
         anchor = "NeoForge.EVENT_BUS.addListener(SlashFx::render);"
     if anchor not in client:
         raise SystemExit("Could not find the client render-listener registration point.")
-    client = client.replace(anchor, anchor + "\n        NeoForge.EVENT_BUS.addListener(StormClient::render);", 1)
+    client = client.replace(anchor, anchor + "\n        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) ->
+                StormClient.render(event));", 1)
 client_path.write_text(client, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
