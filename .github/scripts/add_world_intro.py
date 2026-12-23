@@ -279,6 +279,8 @@ final class RiftIntroClient {
                 mc.player.fallDistance = 0.0F;
             }
             beginEnding();
+            portalRemaining = 2400;
+            portalAge = 0;
             playSound(mc, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE, 0.62F, 0.58F);
             playSound(mc, net.minecraft.sounds.SoundEvents.ANVIL_LAND, 0.34F, 0.72F);
             introYaw = payload.yaw();
