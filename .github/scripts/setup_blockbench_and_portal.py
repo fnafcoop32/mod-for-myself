@@ -323,6 +323,11 @@ for name, builder, display in (
 # Strengthen final audit to ensure these are actual OBJ meshes, not cuboids.
 audit_path = Path(".github/scripts/final_build_validation.py")
 audit = audit_path.read_text(encoding="utf-8")
+old_intro_marker = '"visualAge, visualAge, 2400",'
+if audit.count(old_intro_marker) == 1:
+    audit = audit.replace(old_intro_marker, '"visualAge, visualAge, active ? 2 : 5",', 1)
+elif audit.count('"visualAge, visualAge, active ? 2 : 5",') != 1:
+    raise SystemExit("Could not update the intro visual audit marker safely.")
 old_audit = """for filename in ("rift_kunai.json", "rift_staff.json"):
     path = ASSETS / "models/item" / filename
     if path.exists():
