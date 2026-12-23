@@ -301,12 +301,6 @@ final class RiftIntroClient {
 
         var pose = event.getPoseStack();
         // Pivot around the torso and turn the model onto its back, facing the rift.
-        pose.pushPose();
-        pose.translate(0.0, 0.82, 0.0);
-        pose.mulPose(Axis.XP.rotationDegrees(90.0F));
-        pose.translate(0.0, -0.82, 0.0);
-        // Keep this transform for the model render that follows this event.
-        pose.popPose();
         pose.translate(0.0, 0.82, 0.0);
         pose.mulPose(Axis.XP.rotationDegrees(90.0F));
         pose.translate(0.0, -0.82, 0.0);
