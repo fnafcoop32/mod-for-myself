@@ -245,16 +245,16 @@ if "MARK_TARGETS" not in manager:
         manager,
         "    private static final Map<UUID, Mark> MARKS = new HashMap<>();",
         "    private static final Map<UUID, Mark> MARKS = new HashMap<>();\n"
-        "    private static final Map<UUID, UUID> MARK_TARGETS = new HashMap<>();",
+        "    private static final Map<UUID, Integer> MARK_TARGETS = new HashMap<>();",
         "target-linked kunai marks"
     )
 manager = replace_once(
     manager,
     """            Vec3 destination = findSafePosition(level, mark.point(), player);""",
     """            Vec3 returnPoint = mark.point();
-            UUID targetId = MARK_TARGETS.get(id);
+            Integer targetId = MARK_TARGETS.get(id);
             if (targetId != null) {
-                Entity target = level.getEntity(targetId);
+                Entity target = targetId == null ? null : level.getEntity(targetId);
                 if (target instanceof LivingEntity living && living.isAlive()) {
                     returnPoint = behindPoint(living);
                 } else {
@@ -302,7 +302,7 @@ manager = replace_once(
     static void markBehind(ServerPlayer player, LivingEntity target) {
         Vec3 point = behindPoint(target);
         mark(player, point);
-        MARK_TARGETS.put(player.getUUID(), target.getUUID());
+        MARK_TARGETS.put(player.getUUID(), target.getId());
     }
 
     private static Vec3 behindPoint(LivingEntity target) {
