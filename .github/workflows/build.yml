@@ -67,6 +67,26 @@ jobs:
           PY
           python .github/scripts/sync_domain_hud_and_toggle.py
           python .github/scripts/customize_combat_staff_armor.py
+          echo "===== EXTRA SOURCE DUMP ====="
+          for f in RiftRefineryBlock.java RiftRefineryBlockEntity.java RiftStaff.java BloodMonarchArmorLayer.java; do
+            echo "===== SOURCE:$f ====="
+            sed -n '1,900p' "src/main/java/com/example/riftlord/$f" 2>/dev/null || true
+          done
+          echo "===== MENU FILES ====="
+          find src/main/java/com/example/riftlord -maxdepth 1 -type f -printf '%f\n' | sort
+          python - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for p in [Path("src/main/resources/assets/riftlord/textures/item/rift_staff.png"),
+                    Path("src/main/resources/assets/riftlord/textures/models/armor/rift_layer_1.png"),
+                    Path("src/main/resources/assets/riftlord/textures/models/armor/rift_layer_2.png")]:
+              if p.exists():
+                  im=Image.open(p).convert("RGBA")
+                  colors=im.getcolors(im.width*im.height) or []
+                  colors=sorted(colors,reverse=True)[:12]
+                  print("PNG",p,"size",im.size,"top-colors",colors)
+          PY
+          echo "===== END EXTRA SOURCE DUMP ====="
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
