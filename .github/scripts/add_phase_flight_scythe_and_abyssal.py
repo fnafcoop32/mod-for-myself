@@ -360,6 +360,26 @@ abilities = replace_once(
         }
     }
 
+    private static void drawScytheChain(ScythePull pull) {
+        Vec3 from = pull.owner.getEyePosition().add(0.0, -0.28, 0.0)
+                .add(pull.owner.getLookAngle().scale(0.38));
+        Vec3 to = pull.victim != null && pull.victim.isAlive()
+                ? pull.victim.getBoundingBox().getCenter() : pull.tip;
+        Vec3 delta = to.subtract(from);
+        double length = delta.length();
+        int points = Math.max(2, Math.min(24, (int) (length * 2.2)));
+        for (int i = 0; i <= points; i++) {
+            Vec3 point = from.add(delta.scale(i / (double) points));
+            if ((i & 1) == 0) {
+                pull.level.sendParticles(CrimsonDimension.scarletDust(0.78F),
+                        point.x, point.y, point.z, 1, 0.006, 0.006, 0.006, 0.0);
+            } else {
+                pull.level.sendParticles(ParticleTypes.CRIT,
+                        point.x, point.y, point.z, 1, 0.004, 0.004, 0.004, 0.0);
+            }
+        }
+    }
+
     private static void captureWithScythe(ScythePull pull, Mob victim, Vec3 impact) {
         pull.victim = victim;
         pull.victimStart = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
@@ -406,6 +426,7 @@ abilities = replace_once(
                 continue;
             }
 
+            drawScytheChain(pull);
             if (pull.stage == 0) {
                 Vec3 from = pull.tip;
                 Vec3 to = from.add(pull.direction.scale(1.55));
