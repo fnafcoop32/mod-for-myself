@@ -256,6 +256,10 @@ write_json(ASSETS / "models/item/rift_kunai.json",
         ([5.5, 17, 5.5], [10.5, 28, 10.5], [12, 18, 20, 29]),
         ([7.25, 17, 10.5], [8.75, 27, 11.25], [14, 18, 18, 28]),
         ([6, 28, 6], [10, 30, 10], [12, 27, 20, 31]),
+        # Extra raised guard lips and a pair of steel edge rails.
+        ([1.5, 14.5, 5.5], [4, 16.5, 10.5], [4, 14, 12, 18]),
+        ([12, 14.5, 5.5], [14.5, 16.5, 10.5], [20, 14, 28, 18]),
+        ([7, 2, 4.25], [9, 12, 5], [14, 2, 18, 12]),
     ]))
 write_json(ASSETS / "models/item/rift_staff.json",
     detailed_weapon_model("rift_staff", staff_display, [
