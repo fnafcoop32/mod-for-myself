@@ -204,6 +204,27 @@ def weapon_model(texture: str, display: dict, start, end, front_uv, side_uv_left
         "elements": [{"from": start, "to": end, "faces": faces}],
     }
 
+def detailed_weapon_model(texture: str, display: dict, parts: list) -> dict:
+    """Build a dimensional weapon from independently shaded 3D components."""
+    elements = []
+    for start, end, uv in parts:
+        side_span = max(1, uv[3] - uv[1]) / 3
+        faces = {
+            "north": {"uv": uv, "texture": "#layer0"},
+            "south": {"uv": uv, "texture": "#layer0"},
+            "east": {"uv": [uv[0], uv[1], uv[0] + side_span, uv[3]], "texture": "#layer0"},
+            "west": {"uv": [uv[2] - side_span, uv[1], uv[2], uv[3]], "texture": "#layer0"},
+            "up": {"uv": [uv[0], uv[1], uv[2], uv[1] + side_span], "texture": "#layer0"},
+            "down": {"uv": [uv[0], uv[3] - side_span, uv[2], uv[3]], "texture": "#layer0"},
+        }
+        elements.append({"from": start, "to": end, "faces": faces})
+    return {
+        "parent": "minecraft:item/handheld",
+        "textures": {"layer0": f"riftlord:item/{texture}"},
+        "display": display,
+        "elements": elements,
+    }
+
 kunai_display = {
     "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 1.4, -2.0], "scale": [0.9, 0.9, 0.9]},
     "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 1.4, -2.0], "scale": [0.9, 0.9, 0.9]},
@@ -224,13 +245,37 @@ staff_display = {
 }
 
 write_json(ASSETS / "models/item/rift_kunai.json",
-    weapon_model("rift_kunai", kunai_display, [2, 0, 6], [14, 16, 10],
-                 [4, 0, 28, 32], [0, 0, 4, 16], [28, 0, 32, 16],
-                 [4, 0, 28, 8], [4, 24, 28, 32]))
+    detailed_weapon_model("rift_kunai", kunai_display, [
+        # Separate blade, bevels, thick crossguard, grip and pommel.
+        ([4, 0, 5], [12, 16, 11], [4, 0, 28, 17]),
+        ([5, 1, 4.5], [11, 14, 5.5], [8, 2, 24, 16]),
+        ([6.5, 2, 11], [9.5, 13, 12], [12, 2, 20, 15]),
+        ([1, 14, 5], [15, 17, 11], [4, 14, 28, 20]),
+        ([2, 13.5, 6], [14, 15, 10], [5, 14, 27, 18]),
+        ([6, 16, 6], [10, 29, 10], [10, 17, 22, 31]),
+        ([5.5, 17, 5.5], [10.5, 28, 10.5], [12, 18, 20, 29]),
+        ([7.25, 17, 10.5], [8.75, 27, 11.25], [14, 18, 18, 28]),
+        ([6, 28, 6], [10, 30, 10], [12, 27, 20, 31]),
+    ]))
 write_json(ASSETS / "models/item/rift_staff.json",
-    weapon_model("rift_staff", staff_display, [2, -4, 6], [14, 20, 10],
-                 [8, 0, 24, 32], [0, 0, 4, 24], [28, 0, 32, 24],
-                 [8, 0, 24, 5.3333], [8, 26.6667, 24, 32]))
+    detailed_weapon_model("rift_staff", staff_display, [
+        # Long faceted haft with raised rails.
+        ([6, 8, 6], [10, 29, 10], [10, 8, 22, 30]),
+        ([5.5, 9, 7], [10.5, 28, 9], [12, 9, 20, 29]),
+        ([7.25, 9, 5.5], [8.75, 28, 10.5], [14, 9, 18, 29]),
+        # Raised rune bands and weighted pommel.
+        ([5, 11, 5], [11, 12.5, 11], [10, 11, 22, 14]),
+        ([5, 25, 5], [11, 26.5, 11], [10, 25, 22, 28]),
+        ([5, 28, 5], [11, 29.5, 11], [10, 28, 22, 31]),
+        ([6, 29, 6], [10, 31, 10], [12, 28, 20, 32]),
+        # Layered crystal head and separate claw prongs.
+        ([4, 2, 5], [12, 13, 11], [8, 0, 24, 13]),
+        ([5, 1, 4], [11, 11, 12], [10, 1, 22, 12]),
+        ([6, 0, 3.5], [10, 9, 12.5], [12, 0, 20, 10]),
+        ([3, 7, 5], [6, 10, 11], [8, 7, 13, 11]),
+        ([10, 7, 5], [13, 10, 11], [19, 7, 24, 11]),
+        ([5, 11, 5], [11, 13, 11], [10, 11, 22, 14]),
+    ]))
 
 # ---------------------------------------------------------------------------
 # The torso was technically anchored, but three ornamental crystals were
@@ -513,11 +558,11 @@ for name in ("rift_core", "rift_kunai", "rift_staff"):
             raise SystemExit(f"{name} texture should be 32x32, got {image.size}.")
     model = json.loads((ASSETS / f"models/item/{name}.json").read_text(encoding="utf-8"))
     if name != "rift_core":
-        if len(model.get("elements", [])) != 1:
-            raise SystemExit(f"{name} must have one full-depth 3D cuboid.")
-        element = model["elements"][0]
-        if element["to"][2] - element["from"][2] < 4:
-            raise SystemExit(f"{name} cuboid is too thin to read as a 3D model.")
+        elements = model.get("elements", [])
+        if len(elements) < 8:
+            raise SystemExit(f"{name} must have a layered multi-part 3D model.")
+        if not any(element["to"][2] - element["from"][2] >= 5 for element in elements):
+            raise SystemExit(f"{name} has no substantial 3D depth component.")
 
 if "RiftKunaiProjectileRenderer::new" not in client:
     raise SystemExit("Client does not register the direction-aligned kunai renderer.")
