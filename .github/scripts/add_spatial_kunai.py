@@ -3,6 +3,9 @@ import json
 import math
 from PIL import Image, ImageDraw
 
+APPEAR_CHANCE = 0.12
+CORE_DROP_CHANCE = 0.33
+
 JAVA = Path("src/main/java/com/example/riftlord")
 RES = Path("src/main/resources")
 
