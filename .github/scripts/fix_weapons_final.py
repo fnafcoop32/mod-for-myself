@@ -92,6 +92,9 @@ def material_atlas(name):
         d.line((82, 14, 105, 25, 121, 21), fill=(255, 222, 239, 255), width=2)
         d.polygon([(80, 100), (95, 88), (111, 91), (123, 108), (106, 103), (91, 114)],
                   fill=(96, 5, 38, 180), outline=(255, 80, 147, 255))
+    # OBJ material atlases must stay opaque; decorative highlight alpha is
+    # composited into the colors, not exported as partially transparent pixels.
+    im.putalpha(255)
     return im
 
 def validate_obj(path, mtl_path, expected_name):
