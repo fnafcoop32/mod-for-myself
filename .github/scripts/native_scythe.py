@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Move the generated Rift Scythe from the temporary temporary scythe stage workspace into Rift Lord itself."""
+"""Move the generated Rift Scythe from the temporary scythe build workspace into Rift Lord itself."""
 from pathlib import Path
 import json
 import shutil
@@ -123,8 +123,8 @@ with Image.open(DST_TEXTURES / f"{SCYTHE}.png") as texture:
     if alpha[255] != 128 * 128:
         raise SystemExit("Rift Scythe atlas must be fully opaque.")
 
-# The temporary scythe stage workspace was only used as a temporary asset-generation staging area.
-# No temporary scythe stage scripts, dependencies, or Blockbench package are installed with the mod.
+# The temporary build workspace is deleted after the scythe assets are moved into the mod.
+# No external runtime loader or editor integration is required.
 shutil.rmtree(Path("build-assets"), ignore_errors=True)
 
-print("Native Rift Scythe registered: Java item, recipe, language, OBJ/MTL and 128x128 texture. Temporary temporary scythe stage workspace removed.")
+print("Native Rift Scythe registered: Java item, recipe, language, OBJ/MTL and 128x128 texture. Temporary build workspace removed.")
