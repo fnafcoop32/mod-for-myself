@@ -754,7 +754,7 @@ if "case 8" not in duration_block:
         raise SystemExit("Ability duration switch has no default for scythe slash insertion.")
     line_start = duration_block.rfind("\n", 0, default_at) + 1
     duration_block = duration_block[:line_start] + "            case 8 -> 14; // charged scythe air slash\n" + duration_block[line_start:]
-    client = client[:duration_start] + duration_block + client[duration_end:]
+
 if "case 7" not in duration_block:
     default_at = duration_block.find("default -> 0;")
     if default_at < 0:
