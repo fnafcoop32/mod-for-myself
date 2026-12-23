@@ -340,17 +340,23 @@ final class RiftWolfModel extends HierarchicalModel<RiftWolf> {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
         root.addOrReplaceChild("body", CubeListBuilder.create()
-                .texOffs(0, 24).addBox(-8.0F, -6.0F, -13.0F, 16.0F, 12.0F, 26.0F)
-                .texOffs(0, 64).addBox(-7.0F, -4.5F, -12.0F, 14.0F, 9.0F, 24.0F),
+                .texOffs(0, 24).addBox(-9.0F, -6.5F, -14.0F, 18.0F, 13.0F, 28.0F)
+                .texOffs(0, 64).addBox(-8.0F, -5.0F, -13.0F, 16.0F, 10.0F, 26.0F)
+                .texOffs(88, 88).addBox(-7.5F, -7.0F, -8.0F, 15.0F, 3.0F, 12.0F),
                 PartPose.offset(0.0F, 13.0F, 0.0F));
         root.addOrReplaceChild("mane", CubeListBuilder.create()
-                .texOffs(72, 0).addBox(-7.0F, -7.0F, -5.0F, 14.0F, 14.0F, 12.0F)
-                .texOffs(72, 28).addBox(-6.0F, -5.0F, 4.0F, 12.0F, 10.0F, 9.0F)
-                .texOffs(96, 50).addBox(-5.0F, -8.0F, -3.0F, 10.0F, 3.0F, 12.0F),
+                .texOffs(72, 0).addBox(-8.0F, -8.0F, -6.0F, 16.0F, 16.0F, 14.0F)
+                .texOffs(72, 28).addBox(-7.0F, -6.0F, 4.0F, 14.0F, 12.0F, 11.0F)
+                .texOffs(96, 50).addBox(-6.0F, -9.0F, -4.0F, 12.0F, 4.0F, 14.0F)
+                .texOffs(88, 104).addBox(-9.0F, -5.0F, -3.0F, 2.0F, 8.0F, 8.0F)
+                .texOffs(108, 104).addBox(7.0F, -5.0F, -3.0F, 2.0F, 8.0F, 8.0F)
+                .texOffs(88, 118).addBox(-5.0F, 6.0F, 5.0F, 10.0F, 2.0F, 7.0F),
                 PartPose.offset(0.0F, 11.0F, -8.0F));
         root.addOrReplaceChild("head", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-5.5F, -5.0F, -6.0F, 11.0F, 9.0F, 10.0F)
-                .texOffs(42, 0).addBox(-3.5F, -2.0F, -13.0F, 7.0F, 5.0F, 9.0F)
+                .texOffs(0, 0).addBox(-6.0F, -5.5F, -6.0F, 12.0F, 10.0F, 11.0F)
+                .texOffs(42, 0).addBox(-4.0F, -2.0F, -14.0F, 8.0F, 5.5F, 10.0F)
+                .texOffs(84, 64).addBox(-6.5F, -1.0F, -5.0F, 2.0F, 4.0F, 5.0F)
+                .texOffs(98, 64).addBox(4.5F, -1.0F, -5.0F, 2.0F, 4.0F, 5.0F)
                 .texOffs(42, 15).addBox(-3.0F, 1.0F, -12.0F, 6.0F, 2.0F, 8.0F)
                 .texOffs(0, 20).addBox(-5.0F, -11.0F, -4.0F, 3.0F, 7.0F, 4.0F)
                 .texOffs(14, 20).addBox(2.0F, -11.0F, -4.0F, 3.0F, 7.0F, 4.0F)
@@ -358,12 +364,14 @@ final class RiftWolfModel extends HierarchicalModel<RiftWolf> {
                 .texOffs(72, 54).addBox(4.6F, -2.5F, -9.0F, 1.2F, 2.2F, 1.0F),
                 PartPose.offset(0.0F, 8.5F, -16.0F));
         root.addOrReplaceChild("left_front", CubeListBuilder.create()
-                .texOffs(0, 86).addBox(-2.7F, 0.0F, -2.8F, 5.4F, 11.0F, 5.6F)
-                .texOffs(22, 86).addBox(-3.0F, 8.0F, -3.0F, 6.0F, 3.0F, 6.0F),
+                .texOffs(0, 86).addBox(-3.2F, 0.0F, -3.2F, 6.4F, 12.0F, 6.4F)
+                .texOffs(22, 86).addBox(-3.5F, 8.0F, -3.5F, 7.0F, 4.0F, 7.0F)
+                .texOffs(88, 70).addBox(-3.8F, 2.0F, -3.4F, 7.6F, 3.0F, 6.8F),
                 PartPose.offset(-5.0F, 13.0F, -8.0F));
         root.addOrReplaceChild("right_front", CubeListBuilder.create()
-                .texOffs(44, 86).addBox(-2.7F, 0.0F, -2.8F, 5.4F, 11.0F, 5.6F)
-                .texOffs(66, 86).addBox(-3.0F, 8.0F, -3.0F, 6.0F, 3.0F, 6.0F),
+                .texOffs(44, 86).addBox(-3.2F, 0.0F, -3.2F, 6.4F, 12.0F, 6.4F)
+                .texOffs(66, 86).addBox(-3.5F, 8.0F, -3.5F, 7.0F, 4.0F, 7.0F)
+                .texOffs(88, 70).addBox(-3.8F, 2.0F, -3.4F, 7.6F, 3.0F, 6.8F),
                 PartPose.offset(5.0F, 13.0F, -8.0F));
         root.addOrReplaceChild("left_back", CubeListBuilder.create()
                 .texOffs(88, 78).addBox(-3.0F, 0.0F, -3.0F, 6.0F, 11.0F, 6.0F),
@@ -418,7 +426,7 @@ def once(old, new, label):
 once('    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftMage>> RIFT_MAGE = ENTITY_TYPES.register("rift_mage",',
 '''    static final DeferredHolder<EntityType<?>, EntityType<RiftWolf>> RIFT_WOLF = ENTITY_TYPES.register("rift_wolf",
             () -> EntityType.Builder.of(RiftWolf::new, MobCategory.CREATURE)
-                    .sized(1.42F, 2.35F).clientTrackingRange(12).build("riftlord:rift_wolf"));
+                    .sized(1.62F, 2.55F).clientTrackingRange(12).build("riftlord:rift_wolf"));
 
     static final DeferredHolder<Item, Item> RIFT_WOLF_CALL = ITEMS.register("rift_wolf_call",
             () -> new RiftWolfSummonItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
