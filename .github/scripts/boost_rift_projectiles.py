@@ -11,7 +11,7 @@ field = "    private static final java.util.Map<java.util.UUID, Long> RIFT_DAMAG
 if staff.count(field_anchor) != 1:
     raise SystemExit("RiftStaff storm list anchor did not match exactly once.")
 if field not in staff:
-    staff = staff.replace(field_anchor, field_anchor + "\\n" + field, 1)
+    staff = staff.replace(field_anchor, field_anchor + "\n" + field, 1)
 old_constants = "private static final int DURATION = 240, FALL = 18;"
 new_constants = "private static final int DURATION = 480, FALL = 24;"
 if staff.count(old_constants) != 1:
@@ -205,6 +205,7 @@ match = sky_pattern.search(client)
 if match is None:
     raise SystemExit("StormClient sky renderer was not found; refusing to replace the wrong visual.")
 client = client[:match.start()] + new_sky + client[match.end():]
+client_path.write_text(client, encoding="utf-8")
 
 payload_path = root / "StormFxPayload.java"
 payload = payload_path.read_text(encoding="utf-8")
