@@ -239,7 +239,15 @@ final class RiftIntroClient {
             riftZ = payload.riftZ();
             previousCamera = mc.options.getCameraType();
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            if (mc.player != null) {
+                mc.player.setNoGravity(true);
+                mc.player.fallDistance = 0.0F;
+            }
         } else if (active) {
+            if (mc.player != null) {
+                mc.player.setNoGravity(false);
+                mc.player.fallDistance = 0.0F;
+            }
             beginEnding();
             introYaw = payload.yaw();
             originalPitch = payload.pitch();
@@ -261,6 +269,10 @@ final class RiftIntroClient {
         }
         if (!active || mc.isPaused()) return;
 
+        if (!ending) {
+            mc.player.setNoGravity(true);
+            mc.player.fallDistance = 0.0F;
+        }
         ticks++;
         if (!ending && ticks > 8 && mc.player.onGround()) beginEnding();
         if (ending) {
@@ -278,6 +290,10 @@ final class RiftIntroClient {
 
     private static void restore(Minecraft mc) {
         if (mc.options != null) mc.options.setCameraType(previousCamera);
+        if (mc.player != null) {
+            mc.player.setNoGravity(false);
+            mc.player.fallDistance = 0.0F;
+        }
         active = false;
         ending = false;
         ticks = 0;
