@@ -66,6 +66,15 @@ jobs:
           print("Crimson domain duration increased from 30 to 60 seconds.")
           PY
           python .github/scripts/sync_domain_hud_and_toggle.py
+          - name: Temporary source inspection
+            if: always()
+            shell: bash
+            run: |
+              for f in Abilities.java RiftStaff.java StormClient.java BloodMonarchArmorLayer.java RiftGear.java RiftPlayerModel.java MeleeSlashFx.java SlashFx.java; do
+                echo "===== SOURCE:$f ====="
+                cat "src/main/java/com/example/riftlord/$f" 2>/dev/null || true
+              done
+              echo "===== END SOURCE INSPECTION ====="
           test -f src/main/java/com/example/riftlord/RiftStaff.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlock.java
           test -f src/main/java/com/example/riftlord/RiftRefineryBlockEntity.java
