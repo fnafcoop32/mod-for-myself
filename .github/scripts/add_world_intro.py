@@ -148,6 +148,13 @@ final class RiftIntro {
                 new RiftIntroPayload(false, yaw, pitch, 0.0, 0.0, 0.0));
     }
 
+    private static void playSound(Minecraft mc, net.minecraft.sounds.SoundEvent sound,
+                                  float volume, float pitch) {
+        if (mc.level == null || mc.player == null) return;
+        mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+                sound, net.minecraft.sounds.SoundSource.AMBIENT, volume, pitch, false);
+    }
+
     private static float cinematicPitch(float tick) {
         if (tick < 24.0F) return lerp(-82.0F, -58.0F, smooth(tick / 24.0F));
         if (tick < 62.0F) return lerp(-58.0F, 18.0F, smooth((tick - 24.0F) / 38.0F));
@@ -231,7 +238,10 @@ final class RiftIntroClient {
     private static boolean active;
     private static boolean ending;
     private static int ticks;
-    private static int endingTicks = -1;\n    private static int portalRemaining = 0;\n    private static int portalAge = 0;
+    private static int endingTicks = -1;
+    private static int portalRemaining = 0;
+    private static int portalAge = 0;
+    private static int soundTick = 0;
     private static float introYaw;
     private static float originalPitch;
     private static double riftX;
@@ -255,6 +265,9 @@ final class RiftIntroClient {
             riftY = payload.riftY();
             riftZ = payload.riftZ();
             previousCamera = mc.options.getCameraType();
+            soundTick = 0;
+            playSound(mc, net.minecraft.sounds.SoundEvents.END_PORTAL_SPAWN, 0.90F, 0.68F);
+            playSound(mc, net.minecraft.sounds.SoundEvents.PORTAL_TRAVEL, 0.72F, 0.78F);
             mc.options.setCameraType(CameraType.FIRST_PERSON);
             if (mc.player != null) {
                 mc.player.setNoGravity(true);
@@ -266,6 +279,8 @@ final class RiftIntroClient {
                 mc.player.fallDistance = 0.0F;
             }
             beginEnding();
+            playSound(mc, net.minecraft.sounds.SoundEvents.GENERIC_EXPLODE, 0.62F, 0.58F);
+            playSound(mc, net.minecraft.sounds.SoundEvents.ANVIL_LAND, 0.34F, 0.72F);
             introYaw = payload.yaw();
             originalPitch = payload.pitch();
         }
@@ -283,9 +298,23 @@ final class RiftIntroClient {
             if (active) restore(mc);
             return;
         }
-        if (mc.isPaused()) return;\n        if (portalRemaining > 0) { portalRemaining--; portalAge++; }\n        if (!active) return;
+        if (mc.isPaused()) return;
+        if (portalRemaining > 0) {
+            portalRemaining--;
+            portalAge++;
+            if (portalRemaining % 60 == 0) {
+                playSound(mc, net.minecraft.sounds.SoundEvents.PORTAL_AMBIENT,
+                        0.20F, 0.62F + (portalAge % 5) * 0.035F);
+            }
+        }
+        if (!active) return;
 
         if (!ending) {
+            soundTick++;
+            if (soundTick % 18 == 0) {
+                float fallPitch = 0.72F + Math.min(0.55F, ticks * 0.006F);
+                playSound(mc, net.minecraft.sounds.SoundEvents.ELYTRA_FLYING, 0.30F, fallPitch);
+            }
             mc.player.setNoGravity(true);
             mc.player.fallDistance = 0.0F;
             // Lock view and horizontal movement for a true first-person cutscene.
