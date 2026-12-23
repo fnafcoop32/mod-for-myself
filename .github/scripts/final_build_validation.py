@@ -9,6 +9,8 @@ checks = {
     "RiftLord.java": [
         "RIFT_SCYTHE = ITEMS.register",
         "out.accept(RIFT_SCYTHE.get())",
+        "ScytheRiftPayload.TYPE",
+        "ABYSSAL_HELMET",
         "RIFT_STALKER = ENTITY_TYPES.register",
         "RIFT_STALKER_SPAWN_EGG",
         "out.accept(RIFT_STALKER_SPAWN_EGG.get())",
@@ -20,6 +22,8 @@ checks = {
         "StalkerModel.LAYER",
         "RiftKunaiProjectileRenderer::new",
         "StormClient.render(event)",
+        "ScytheRiftClient.init()",
+        "new AbyssalArmorLayer(playerRenderer)",
     ],
     "RiftArenaManager.java": [
         "ARENA_RADIUS = 36",
@@ -81,11 +85,15 @@ checks = {
     "RiftStaff.java": [
         "DURATION = 480, FALL = 24",
         "IMPACT_RADIUS = 4.5",
-        "surfacePoint(storm, victim.getX(), victim.getZ())",
+        "TARGET_RADIUS = 36.0",
+        "randomCrossPoint(storm)",
     ],
     "Abilities.java": [
         "BlockStateProperties.WATERLOGGED",
         "active.collapsing = true",
+        "getAttackStrengthScale(0.5F) < 0.999F",
+        "chaoticSlashPoint(f, s)",
+        "setInvisible(true)",
     ],
 }
 
@@ -109,6 +117,10 @@ required_files = [
     "RiftStaff.java",
     "RiftRefineryBlock.java",
     "RiftRefineryBlockEntity.java",
+    "RiftScytheItem.java",
+    "ScytheRiftPayload.java",
+    "ScytheRiftClient.java",
+    "AbyssalArmorLayer.java",
 ]
 for filename in required_files:
     if not (JAVA / filename).is_file():
@@ -139,6 +151,10 @@ required_resources = [
     "assets/riftlord/textures/entity/rift_stalker.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry_glow.png",
+    "assets/riftlord/textures/models/armor/abyssal_geometry.png",
+    "assets/riftlord/textures/models/armor/abyssal_geometry_glow.png",
+    "assets/riftlord/textures/models/armor/abyssal_layer_1.png",
+    "assets/riftlord/textures/models/armor/abyssal_layer_2.png",
     "assets/riftlord/items/rift_scythe.json",
     "assets/riftlord/models/item/rift_scythe.json",
     "assets/riftlord/models/item/rift_scythe.obj",
@@ -149,6 +165,15 @@ required_resources = [
 for relative in required_resources:
     if not (RES / relative).is_file():
         errors.append(f"{RES / relative}: resource is missing")
+
+try:
+    from PIL import Image
+    for atlas_name in ("abyssal_geometry.png", "abyssal_geometry_glow.png"):
+        with Image.open(ASSETS / "textures/models/armor" / atlas_name) as atlas:
+            if atlas.size != (64, 64) or atlas.mode != "RGBA":
+                errors.append(f"{atlas_name}: expected a 64x64 RGBA 3D geometry atlas")
+except Exception as exc:
+    errors.append(f"Abyssal armor geometry atlas validation failed: {exc}")
 
 for filename in ("rift_kunai.json", "rift_staff.json"):
     path = ASSETS / "models/item" / filename
@@ -198,6 +223,11 @@ try:
         errors.append("Native Rift Scythe texture path is incorrect")
     if recipe.get("result", {}).get("id") != "riftlord:rift_scythe":
         errors.append("Native Rift Scythe crafting recipe produces the wrong item")
+    if recipe.get("key", {}).get("I", {}).get("item") != "riftlord:rift_core":
+        errors.append("Native Rift Scythe recipe must use a Rift Core instead of iron")
+    if any(entry.get("item") == "minecraft:iron_ingot"
+           for entry in recipe.get("key", {}).values()):
+        errors.append("Native Rift Scythe recipe still contains iron")
     obj = (ASSETS / "models/item/rift_scythe.obj").read_text(encoding="utf-8")
     mtl = (ASSETS / "models/item/rift_scythe.mtl").read_text(encoding="utf-8")
     if obj.count("\nf ") < 40 or obj.count("\nvt ") != obj.count("\nf ") * 3:
