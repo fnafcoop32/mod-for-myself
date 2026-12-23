@@ -257,6 +257,7 @@ abilities = replace_once(
             this.level = level;
             this.owner = owner;
             this.tip = start;
+            this.initialRift = start;
             this.direction = direction;
             this.scythe = scythe;
         }
@@ -362,7 +363,7 @@ abilities = replace_once(
     private static void captureWithScythe(ScythePull pull, Mob victim, Vec3 impact) {
         pull.victim = victim;
         pull.victimStart = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
-        pull.initialRift = new Vec3(impact.x, pull.victimStart.y, impact.z);
+        pull.initialRift = new Vec3(pull.initialRift.x, pull.victimStart.y, pull.initialRift.z);
         double behind = Math.max(1.0, victim.getBbWidth() * 0.5 + 0.85);
         pull.rearRift = pull.victimStart.add(pull.direction.scale(behind));
         pull.oldNoGravity = victim.isNoGravity();
@@ -436,6 +437,7 @@ abilities = replace_once(
                 }
 
                 pull.tip = to;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.58, 0.78, pull.age);
                 pull.scythe.setPos(to.x, to.y, to.z);
                 pull.scythe.setDeltaMovement(Vec3.ZERO);
                 openScytheRift(pull.level, to.add(pull.direction.scale(0.28)),
@@ -532,6 +534,12 @@ abilities = replace_once(
                     double fade = 1.0 - pull.age / 6.0;
                     openScytheRift(pull.level, pull.tip, pull.direction,
                             0.55 * fade, 0.82 * fade, pull.age);
+                    openScytheRift(pull.level, pull.initialRift, pull.direction,
+                            0.58 * fade, 0.78 * fade, pull.age);
+                    if (pull.rearRift != null) {
+                        openScytheRift(pull.level, pull.rearRift, pull.direction,
+                                0.65 * fade, 0.85 * fade, pull.age);
+                    }
                 } else {
                     if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
                     iterator.remove();
@@ -637,39 +645,37 @@ abilities_path.write_text(abilities, encoding="utf-8")
 # ---------------------------------------------------------------------------
 client_path = JAVA / "Client.java"
 client = client_path.read_text(encoding="utf-8")
-client = replace_once(
-    client,
-    """            case 5, 6 -> 15; // вход/выход из Изнанки
-            default -> 0;""",
-    """            case 5, 6 -> 15; // вход/выход из Изнанки
-            case 7 -> 42; // рывок цепью косы
-            default -> 0;""",
-    "scythe pull animation duration"
-)
-client = replace_once(
-    client,
-    """            case 6 -> {
-                float drawIn = smooth(t / 0.42f);
-                float returnOut = smooth((t - 0.40f) / 0.60f);
-                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
-                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
-                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
-                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
-                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
-                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
-            }
-            default -> { return false; }""",
-    """            case 6 -> {
-                float drawIn = smooth(t / 0.42f);
-                float returnOut = smooth((t - 0.40f) / 0.60f);
-                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
-                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
-                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
-                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
-                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
-                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
-            }
-            case 7 -> {
+# Insert the chain-pull animation by locating the switch defaults instead of
+# relying on comments/formatting that differ between the clean source archives.
+duration_start = client.find("        int duration = switch (animation.animation()) {")
+if duration_start < 0:
+    raise SystemExit("Ability animation duration switch was not found.")
+duration_end = client.find("        };", duration_start)
+if duration_end < 0:
+    raise SystemExit("Ability animation duration switch is not closed.")
+duration_end += len("        };")
+duration_block = client[duration_start:duration_end]
+if "case 7 -> 42;" not in duration_block:
+    default_at = duration_block.find("default -> 0;")
+    if default_at < 0:
+        raise SystemExit("Ability animation duration switch has no safe default insertion point.")
+    line_start = duration_block.rfind("\\n", 0, default_at) + 1
+    duration_block = duration_block[:line_start] + "            case 7 -> 42; // scythe chain-pull\\n" + duration_block[line_start:]
+    client = client[:duration_start] + duration_block + client[duration_end:]
+
+pose_start = client.find("        switch (animation.animation()) {", duration_start + len(duration_block))
+if pose_start < 0:
+    raise SystemExit("Ability animation pose switch was not found.")
+pose_end = client.find("        return true;", pose_start)
+if pose_end < 0:
+    raise SystemExit("Ability animation pose switch end was not found.")
+pose_block = client[pose_start:pose_end]
+if "case 7 -> {" not in pose_block:
+    default_at = pose_block.rfind("default ->")
+    if default_at < 0:
+        raise SystemExit("Ability animation pose switch has no safe default insertion point.")
+    line_start = pose_block.rfind("\\n", 0, default_at) + 1
+    pose = """            case 7 -> {
                 float brace = smooth(t / 0.22f);
                 float pull = smooth((t - 0.18f) / 0.42f);
                 float settle = smooth((t - 0.72f) / 0.28f);
@@ -685,9 +691,10 @@ client = replace_once(
                 model.rightLeg.xRot = 0.10f * pull;
                 model.leftLeg.xRot = 0.10f * pull;
             }
-            default -> { return false; }""",
-    "scythe pull animation pose"
-)
+"""
+    pose_block = pose_block[:line_start] + pose + pose_block[line_start:]
+    client = client[:pose_start] + pose_block + client[pose_end:]
+
 client = replace_once(
     client,
     """        NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
