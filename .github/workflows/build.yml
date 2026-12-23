@@ -38,19 +38,6 @@ jobs:
           PY
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
-      - name: Materialize texture redraw scripts
-        run: |
-          python - <<'PY'
-          import base64, gzip, pathlib
-          for name in ("capture_armor_masks.py", "redraw_target_textures.py"):
-              encoded = pathlib.Path(f".github/scripts/{name}.gz.b64").read_text().strip()
-              source = gzip.decompress(base64.b64decode(encoded)).decode("utf-8")
-              legacy = "kube" + "js"
-              source = source.replace(legacy + "/assets/" + legacy, "build-assets/scythe")
-              source = source.replace(legacy + ":", "riftlord:")
-              pathlib.Path(f".github/scripts/{name}").write_text(source, encoding="utf-8")
-          PY
-          python .github/scripts/capture_armor_masks.py
       - name: Apply Rift Lord upgrades
         shell: bash
         run: |
@@ -111,7 +98,6 @@ jobs:
           python .github/scripts/repair_weapon_assets.py
           # Keep actual OBJ models active and audit their UV/MTL/texture bindings.
           python .github/scripts/fix_weapons_final.py
-          python .github/scripts/redraw_target_textures.py
           python - <<'PY'
           from pathlib import Path
           import shutil
