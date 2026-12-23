@@ -92,7 +92,7 @@ jobs:
           test -f src/main/resources/assets/riftlord/models/block/netherite_refinery.json
           test -f src/main/resources/data/riftlord/recipe/refined_netherite_from_smelting.json
           grep -q 'ctx.enqueueWork' src/main/java/com/example/riftlord/RiftLord.java
-          grep -q 'leftShardCore.setPos' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
+          grep -q 'anchor.translateAndRotate(poseStack)' src/main/java/com/example/riftlord/BloodMonarchArmorLayer.java
           grep -q 'List.copyOf(ACTIVE)' src/main/java/com/example/riftlord/StormClient.java
           ! grep -q 'darkFor(buffers)' src/main/java/com/example/riftlord/StormClient.java
           grep -q 'DURATION = 480, FALL = 24' src/main/java/com/example/riftlord/RiftStaff.java
