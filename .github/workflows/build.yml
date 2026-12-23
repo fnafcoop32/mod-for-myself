@@ -129,7 +129,7 @@ jobs:
           cp "kubejs/assets/kubejs/models/item/$name.json" riftlord-pack/Blockbench_Source/
           cp "kubejs/assets/kubejs/textures/item/$name.png" riftlord-pack/Blockbench_Source/
           cat > riftlord-pack/README.txt <<'EOF'
-          RIFT LORD 1.0.22 - NEOFORGE 1.21.1
+          RIFT LORD 1.0.23 - NEOFORGE 1.21.1
 
           INSTALL:
           1. Close Minecraft and your launcher.
@@ -139,7 +139,7 @@ jobs:
 
           Weapons (kunai / staff / scythe) use handheld models with fixed grip transforms.
           EOF
-          (cd riftlord-pack && zip -qr ../riftlord-1.0.22-kubejs-blockbench-pack.zip .)
+          (cd riftlord-pack && zip -qr ../riftlord-1.0.23-kubejs-blockbench-pack.zip .)
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-jar
@@ -147,4 +147,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-kubejs-blockbench-pack
-          path: riftlord-1.0.22-kubejs-blockbench-pack.zip
+          path: riftlord-1.0.23-kubejs-blockbench-pack.zip
