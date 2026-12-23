@@ -128,7 +128,7 @@ client = client.replace(
 client_path.write_text(client, encoding="utf-8")
 
 sky_pattern = re.compile(r"(?ms)^    private static void sky\(.*?^    \}")
-new_sky = """    private static void sky(MultiBufferSource.BufferSource buffers, Matrix4f matrix,
+new_sky = """    private static void sky(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, Matrix4f matrix,
                             Vec3 center, float age, int life) {
         double opening = smooth(age / 30.0)
                 * (1.0 - smooth((age - (life - 60.0)) / 60.0));
