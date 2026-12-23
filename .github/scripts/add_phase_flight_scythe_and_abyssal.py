@@ -1,0 +1,1176 @@
+from pathlib import Path
+import json
+import math
+import random
+from PIL import Image, ImageDraw
+
+JAVA = Path("src/main/java/com/example/riftlord")
+RES = Path("src/main/resources")
+ASSETS = RES / "assets/riftlord"
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one matching block, found {count}.")
+    return source.replace(old, new, 1)
+
+def replace_file_once(path: Path, old: str, new: str, label: str) -> None:
+    source = path.read_text(encoding="utf-8")
+    path.write_text(replace_once(source, old, new, label), encoding="utf-8")
+
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Phase: grant real player flight only while the player is inside the phase.
+# Preserve creative/spectator/fly permissions exactly and restore them when
+# the phase closes, the player dies, removes the set, or disconnects.
+# ---------------------------------------------------------------------------
+phase_path = JAVA / "Phase.java"
+phase = phase_path.read_text(encoding="utf-8")
+phase = replace_once(
+    phase,
+    "    private static final class State { int stage = OPEN, left = OPEN_TICKS; Vec3 rift; float yaw; }",
+    """    private static final class State {
+        int stage = OPEN, left = OPEN_TICKS;
+        Vec3 rift;
+        float yaw;
+        boolean flightApplied;
+        boolean previousMayfly;
+        boolean previousFlying;
+    }""",
+    "phase state"
+)
+phase = replace_once(
+    phase,
+    "    private static void open(Player p, State s, int stage, int ticks) {",
+    """    private static void enablePhaseFlight(Player p, State s) {
+        if (s.flightApplied) return;
+        s.previousMayfly = p.getAbilities().mayfly;
+        s.previousFlying = p.getAbilities().flying;
+        s.flightApplied = true;
+        p.getAbilities().mayfly = true;
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+    }
+
+    private static void restorePhaseFlight(Player p, State s) {
+        if (!s.flightApplied) return;
+        p.getAbilities().mayfly = s.previousMayfly;
+        p.getAbilities().flying = s.previousFlying && s.previousMayfly;
+        s.flightApplied = false;
+        p.onUpdateAbilities();
+    }
+
+    private static void open(Player p, State s, int stage, int ticks) {""",
+    "phase flight helpers"
+)
+phase = replace_once(
+    phase,
+    "        if (stage == EXIT) {\\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
+    "        if (stage == EXIT) {\\n            restorePhaseFlight(p, s);\\n            // Make the closing pose visible; damage immunity and interaction lock remain until end().",
+    "phase exit flight restore"
+)
+phase = replace_once(
+    phase,
+    "        if (s.stage == INSIDE) {\\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
+    "        if (s.stage == INSIDE) {\\n            enablePhaseFlight(p, s);\\n            p.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 5, 0, false, false));",
+    "phase flight activation"
+)
+phase = replace_once(
+    phase,
+    """    static void end(Player p) {
+        if (STATES.remove(p.getUUID()) == null) return;
+        p.removeEffect(MobEffects.INVISIBILITY);""",
+    """    static void end(Player p) {
+        State state = STATES.remove(p.getUUID());
+        if (state == null) return;
+        restorePhaseFlight(p, state);
+        p.removeEffect(MobEffects.INVISIBILITY);""",
+    "phase flight cleanup"
+)
+phase_path.write_text(phase, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Scythe item: turn the existing registry entry into a proper sword. Its
+# melee hit and its air slash both use the same live attack-damage attribute.
+# ---------------------------------------------------------------------------
+scythe_item = r'''package com.example.riftlord;
+
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+
+final class RiftScytheItem extends SwordItem {
+    RiftScytheItem(Item.Properties properties) {
+        super(Tiers.IRON, properties.attributes(SwordItem.createAttributes(Tiers.IRON, 7, -2.7F)));
+    }
+}
+'''
+(JAVA / "RiftScytheItem.java").write_text(scythe_item, encoding="utf-8")
+
+lord_path = JAVA / "RiftLord.java"
+lord = lord_path.read_text(encoding="utf-8")
+lord = replace_once(
+    lord,
+    """    static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 3, ArmorItem.Type.CHESTPLATE, 8,
+                   ArmorItem.Type.LEGGINGS, 6, ArmorItem.Type.BOOTS, 3),
+            15, SoundEvents.ARMOR_EQUIP_NETHERITE, () -> Ingredient.of(Items.NETHERITE_INGOT),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
+            3f, 0.1f));""",
+    """    static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 3, ArmorItem.Type.CHESTPLATE, 8,
+                   ArmorItem.Type.LEGGINGS, 6, ArmorItem.Type.BOOTS, 3),
+            15, SoundEvents.ARMOR_EQUIP_NETHERITE, () -> Ingredient.of(Items.NETHERITE_INGOT),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
+            3f, 0.1f));
+
+    // Separate mid-game cosmetic armor set. It has no set bonus or ability.
+    static final Holder<ArmorMaterial> ABYSSAL = MATERIALS.register("abyssal", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 2, ArmorItem.Type.CHESTPLATE, 6,
+                   ArmorItem.Type.LEGGINGS, 5, ArmorItem.Type.BOOTS, 2),
+            14, SoundEvents.ARMOR_EQUIP_IRON, () -> Ingredient.of(Items.AMETHYST_SHARD),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "abyssal"))),
+            0.0f, 0.0f));""",
+    "Abyssal armor material"
+)
+lord = replace_once(
+    lord,
+    """    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);""",
+    """    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);
+
+    static DeferredHolder<Item, ArmorItem> abyssalArmor(String name, ArmorItem.Type type) {
+        return ITEMS.register(name, () -> new ArmorItem(ABYSSAL, type,
+                new Item.Properties().durability(type.getDurability(18))));
+    }
+
+    static final List<DeferredHolder<Item, ArmorItem>> ABYSSAL_ARMOR = List.of(
+            abyssalArmor("abyssal_chestplate", ArmorItem.Type.CHESTPLATE),
+            abyssalArmor("abyssal_leggings", ArmorItem.Type.LEGGINGS),
+            abyssalArmor("abyssal_boots", ArmorItem.Type.BOOTS));
+    static final DeferredHolder<Item, ArmorItem> ABYSSAL_HELMET =
+            abyssalArmor("abyssal_helmet", ArmorItem.Type.HELMET);""",
+    "Abyssal armor item registration"
+)
+lord = replace_once(
+    lord,
+    """    static final DeferredHolder<Item, Item> RIFT_SCYTHE = ITEMS.register("rift_scythe",
+            () -> new Item(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));""",
+    """    static final DeferredHolder<Item, RiftScytheItem> RIFT_SCYTHE = ITEMS.register("rift_scythe",
+            () -> new RiftScytheItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));""",
+    "Rift Scythe sword registration"
+)
+lord = replace_once(
+    lord,
+    """                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));""",
+    """                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));
+                    out.accept(ABYSSAL_HELMET.get());
+                    ABYSSAL_ARMOR.forEach(a -> out.accept(a.get()));""",
+    "Abyssal armor creative tab"
+)
+lord_path.write_text(lord, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Abilities: server-authoritative scythe pull-through rifts and a travelling
+# left-click air slash. The moving scythe is a real ItemEntity, so its native
+# OBJ model is rendered by Minecraft rather than replaced with a flat sprite.
+# ---------------------------------------------------------------------------
+abilities_path = JAVA / "Abilities.java"
+abilities = abilities_path.read_text(encoding="utf-8")
+abilities = replace_once(
+    abilities,
+    "import net.minecraft.world.entity.player.Player;",
+    "import net.minecraft.world.entity.player.Player;\\nimport net.minecraft.world.entity.Mob;\\nimport net.minecraft.world.entity.item.ItemEntity;\\nimport net.minecraft.world.item.ItemStack;\\nimport net.minecraft.world.phys.BlockHitResult;\\nimport net.minecraft.world.level.ClipContext;",
+    "scythe ability imports"
+)
+abilities = replace_once(
+    abilities,
+    "    private static final List<MiniHit> MINI_HITS = new ArrayList<>();",
+    """    private static final List<MiniHit> MINI_HITS = new ArrayList<>();
+    private static final Map<UUID, Long> SCYTHE_PULL_READY = new HashMap<>();
+    private static final Map<UUID, Long> SCYTHE_SLASH_READY = new HashMap<>();
+    private static final List<ScythePull> SCYTHE_PULLS = new ArrayList<>();""",
+    "scythe ability state"
+)
+abilities = replace_once(
+    abilities,
+    """        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) -> miniSlash(e));""",
+    """        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) -> miniSlash(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem e) -> {
+            if (e.getLevel().isClientSide || e.getHand() != InteractionHand.MAIN_HAND) return;
+            if (e.getItemStack().is(RiftLord.RIFT_SCYTHE.get())) {
+                e.setCanceled(true);
+                castScythePull(e.getEntity());
+            }
+        });""",
+    "scythe right-click event"
+)
+abilities = replace_once(
+    abilities,
+    """    static void use(Player p, int id) {
+        if (id == 4) { Phase.use(p); return; }
+        if (Phase.active(p)) return;""",
+    """    static void use(Player p, int id) {
+        if (id == 4) { Phase.use(p); return; }
+        if (Phase.active(p)) return;
+        if (id == 10) { scytheAirSlash(p); return; }""",
+    "scythe air slash payload"
+)
+abilities = replace_once(
+    abilities,
+    """    private static final class Flying {
+        ServerLevel level; Player owner; Vec3 start, dir, across;
+        double done, range, speed, width; float damage; boolean breaks, big;
+        long startTick;
+        final Set<UUID> hit = new HashSet<>();
+    }""",
+    """    private static final class Flying {
+        ServerLevel level; Player owner; Vec3 start, dir, across;
+        double done, range, speed, width; float damage; boolean breaks, big, stopOnCollision;
+        long startTick;
+        final Set<UUID> hit = new HashSet<>();
+    }
+
+    private static final class ScythePull {
+        final ServerLevel level;
+        final Player owner;
+        final Vec3 direction;
+        final ItemEntity scythe;
+        Vec3 tip;
+        Vec3 initialRift;
+        Vec3 rearRift;
+        Vec3 victimStart;
+        Vec3 victimEnd;
+        Mob victim;
+        int stage; // 0 flight, 1 open, 2 absorb, 3 emerge/pull, 4 stun, 5 close
+        int age;
+        boolean oldNoGravity;
+        boolean oldNoAi;
+
+        ScythePull(ServerLevel level, Player owner, Vec3 start, Vec3 direction, ItemEntity scythe) {
+            this.level = level;
+            this.owner = owner;
+            this.tip = start;
+            this.direction = direction;
+            this.scythe = scythe;
+        }
+    }
+
+    private static void castScythePull(Player player) {
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+        long now = level.getGameTime();
+        long ready = SCYTHE_PULL_READY.getOrDefault(player.getUUID(), 0L);
+        if (now < ready) {
+            player.displayClientMessage(Component.literal("Коса Разлома перезаряжается: "
+                    + Math.max(1, (ready - now + 19) / 20) + " с"), true);
+            return;
+        }
+
+        Vec3 direction = player.getLookAngle().normalize();
+        Vec3 start = player.getEyePosition().add(direction.scale(0.75));
+        ItemEntity scythe = new ItemEntity(level, start.x, start.y, start.z,
+                new ItemStack(RiftLord.RIFT_SCYTHE.get()));
+        scythe.setNoGravity(true);
+        scythe.setPickUpDelay(32767);
+        scythe.setDeltaMovement(Vec3.ZERO);
+        if (!level.addFreshEntity(scythe)) return;
+
+        SCYTHE_PULL_READY.put(player.getUUID(), now + 260L);
+        SCYTHE_PULLS.add(new ScythePull(level, player, start, direction, scythe));
+        player.swing(InteractionHand.MAIN_HAND, true);
+        playPose(player, 7);
+        level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(),
+                SoundSource.PLAYERS, 0.85F, 0.72F);
+    }
+
+    private static void scytheAirSlash(Player player) {
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+        long now = level.getGameTime();
+        if (now < SCYTHE_SLASH_READY.getOrDefault(player.getUUID(), 0L)) return;
+        SCYTHE_SLASH_READY.put(player.getUUID(), now + 9L);
+
+        Vec3 direction = player.getLookAngle().normalize();
+        Vec3 start = player.getEyePosition().add(direction.scale(0.72));
+        Vec3 side = direction.cross(new Vec3(0, 1, 0));
+        if (side.lengthSqr() < 1.0e-4) side = Vec3.directionFromRotation(0, player.getYRot() + 90);
+        else side = side.normalize();
+
+        Flying slash = new Flying();
+        slash.level = level;
+        slash.owner = player;
+        slash.start = start;
+        slash.dir = direction;
+        slash.across = side;
+        slash.range = 34.0;
+        slash.speed = 1.55;
+        slash.width = 0.52;
+        slash.damage = (float) Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        slash.breaks = false;
+        slash.big = false;
+        slash.stopOnCollision = true;
+        slash.startTick = now;
+        FLYING.add(slash);
+        player.swing(InteractionHand.MAIN_HAND, true);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new FxPayload(start, direction, (float) slash.range, 0, false));
+        level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
+                SoundSource.PLAYERS, 0.9F, 0.62F);
+    }
+
+    private static Vec3 lerp(Vec3 from, Vec3 to, double amount) {
+        double t = Math.max(0.0, Math.min(1.0, amount));
+        return from.add(to.subtract(from).scale(t));
+    }
+
+    private static void moveMobCenter(Mob mob, Vec3 center) {
+        mob.setPos(center.x, center.y - mob.getBbHeight() * 0.5, center.z);
+        mob.setDeltaMovement(Vec3.ZERO);
+        mob.hurtMarked = true;
+    }
+
+    private static void openScytheRift(ServerLevel level, Vec3 center, Vec3 direction,
+                                       double halfWidth, double halfHeight, int age) {
+        Vec3 side = new Vec3(-direction.z, 0.0, direction.x);
+        if (side.lengthSqr() < 1.0e-5) side = new Vec3(1.0, 0.0, 0.0);
+        else side = side.normalize();
+        for (int i = 0; i < 28; i++) {
+            double a = i * Math.PI * 2.0 / 28.0;
+            double pulse = 0.88 + 0.12 * Math.sin(age * 0.42 + i * 0.7);
+            Vec3 point = center.add(side.scale(Math.cos(a) * halfWidth * pulse))
+                    .add(0.0, Math.sin(a) * halfHeight * pulse, 0.0);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    point.x, point.y, point.z, 1, 0.015, 0.02, 0.015, 0.025);
+            if ((i & 1) == 0) level.sendParticles(CrimsonDimension.scarletDust(1.15F),
+                    point.x, point.y, point.z, 1, 0.01, 0.015, 0.01, 0.008);
+        }
+        for (int i = 0; i < 8; i++) {
+            double y = (i / 7.0 - 0.5) * halfHeight * 1.6;
+            Vec3 point = center.add(0.0, y, 0.0);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    point.x, point.y, point.z, 1, 0.02, 0.025, 0.02, 0.002);
+        }
+    }
+
+    private static void captureWithScythe(ScythePull pull, Mob victim, Vec3 impact) {
+        pull.victim = victim;
+        pull.victimStart = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
+        pull.initialRift = new Vec3(impact.x, pull.victimStart.y, impact.z);
+        double behind = Math.max(1.0, victim.getBbWidth() * 0.5 + 0.85);
+        pull.rearRift = pull.victimStart.add(pull.direction.scale(behind));
+        pull.oldNoGravity = victim.isNoGravity();
+        pull.oldNoAi = victim.isNoAi();
+        victim.setNoGravity(true);
+        victim.setNoAi(true);
+        victim.setDeltaMovement(Vec3.ZERO);
+        pull.scythe.discard();
+        pull.stage = 1;
+        pull.age = 0;
+        pull.level.playSound(null, BlockPos.containing(pull.initialRift),
+                SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8F, 0.74F);
+    }
+
+    private static void releaseScytheVictim(ScythePull pull, boolean stun) {
+        Mob victim = pull.victim;
+        if (victim == null || victim.isRemoved()) return;
+        victim.setNoGravity(pull.oldNoGravity);
+        victim.setNoAi(pull.oldNoAi);
+        victim.setDeltaMovement(Vec3.ZERO);
+        if (stun && victim.isAlive()) {
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 5, true, false));
+            victim.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 250, true, false));
+        }
+    }
+
+    private static void cancelScythePull(ScythePull pull) {
+        if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
+        releaseScytheVictim(pull, false);
+    }
+
+    private static void tickScythePulls() {
+        Iterator<ScythePull> iterator = SCYTHE_PULLS.iterator();
+        while (iterator.hasNext()) {
+            ScythePull pull = iterator.next();
+            if (pull.owner.isRemoved() || !pull.owner.isAlive() || pull.owner.level() != pull.level
+                    || !pull.owner.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) {
+                cancelScythePull(pull);
+                iterator.remove();
+                continue;
+            }
+
+            if (pull.stage == 0) {
+                Vec3 from = pull.tip;
+                Vec3 to = from.add(pull.direction.scale(1.55));
+                BlockHitResult blockHit = pull.level.clip(new ClipContext(from, to,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, pull.owner));
+                double blockDistance = blockHit.getType() == net.minecraft.world.phys.HitResult.Type.MISS
+                        ? Double.POSITIVE_INFINITY : from.distanceTo(blockHit.getLocation());
+
+                Mob target = pull.level.getEntitiesOfClass(Mob.class,
+                                new net.minecraft.world.phys.AABB(from, to).inflate(0.9, 0.85, 0.9),
+                                mob -> mob != pull.owner && mob.isAlive() && !mob.isAlliedTo(pull.owner))
+                        .stream()
+                        .filter(mob -> from.distanceTo(mob.getBoundingBox().getCenter()) <= blockDistance + 0.15)
+                        .min(Comparator.comparingDouble(mob -> from.distanceToSqr(mob.getBoundingBox().getCenter())))
+                        .orElse(null);
+
+                if (target != null) {
+                    Vec3 impact = from.add(pull.direction.scale(Math.min(1.55,
+                            from.distanceTo(target.getBoundingBox().getCenter()))));
+                    captureWithScythe(pull, target, impact);
+                    continue;
+                }
+                if (blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    pull.tip = blockHit.getLocation();
+                    pull.scythe.discard();
+                    pull.stage = 5;
+                    pull.age = 0;
+                    continue;
+                }
+
+                pull.tip = to;
+                pull.scythe.setPos(to.x, to.y, to.z);
+                pull.scythe.setDeltaMovement(Vec3.ZERO);
+                openScytheRift(pull.level, to.add(pull.direction.scale(0.28)),
+                        pull.direction, 0.58, 0.78, pull.age++);
+                if (pull.owner.position().distanceToSqr(to) > 34.0 * 34.0) {
+                    pull.scythe.discard();
+                    pull.stage = 5;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 1) {
+                if (pull.victim == null || !pull.victim.isAlive()) {
+                    pull.stage = 5;
+                    pull.age = 0;
+                    continue;
+                }
+                double width = 0.58 + pull.victim.getBbWidth() * 0.15;
+                double height = 0.9 + pull.victim.getBbHeight() * 0.12;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                if (++pull.age >= 8) {
+                    pull.stage = 2;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.victim == null || !pull.victim.isAlive()) {
+                cancelScythePull(pull);
+                iterator.remove();
+                continue;
+            }
+
+            if (pull.stage == 2) {
+                double progress = ++pull.age / 12.0;
+                double width = 0.72 + pull.victim.getBbWidth() * 0.5 * progress;
+                double height = 1.0 + pull.victim.getBbHeight() * 0.5 * progress;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                moveMobCenter(pull.victim, lerp(pull.victimStart, pull.rearRift, progress));
+                if (pull.age >= 12) {
+                    moveMobCenter(pull.victim, pull.initialRift);
+                    pull.level.sendParticles(ParticleTypes.PORTAL,
+                            pull.initialRift.x, pull.initialRift.y, pull.initialRift.z,
+                            55, 0.45, 0.85, 0.45, 0.12);
+                    pull.level.playSound(null, BlockPos.containing(pull.initialRift),
+                            SoundEvents.PORTAL_TRAVEL, SoundSource.PLAYERS, 0.8F, 1.28F);
+                    pull.victimStart = pull.initialRift;
+                    pull.victimEnd = pull.owner.position()
+                            .add(0.0, pull.owner.getBbHeight() * 0.55, 0.0)
+                            .add(pull.direction.scale(1.15));
+                    pull.stage = 3;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 3) {
+                double progress = ++pull.age / 12.0;
+                openScytheRift(pull.level, pull.initialRift, pull.direction,
+                        0.7, 0.95, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction,
+                        0.65 + pull.victim.getBbWidth() * 0.5,
+                        0.9 + pull.victim.getBbHeight() * 0.5, pull.age);
+                moveMobCenter(pull.victim, lerp(pull.victimStart, pull.victimEnd, progress));
+                if (pull.age >= 12) {
+                    releaseScytheVictim(pull, true);
+                    pull.stage = 4;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 4) {
+                // A short, visible 0.5-second stagger after the target exits the first rift.
+                if (pull.victim != null && pull.victim.isAlive()) {
+                    pull.victim.setDeltaMovement(Vec3.ZERO);
+                    pull.victim.hurtMarked = true;
+                }
+                openScytheRift(pull.level, pull.initialRift, pull.direction,
+                        0.5 + (10 - pull.age) * 0.025, 0.75 + (10 - pull.age) * 0.03, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction, 0.2, 0.35, pull.age);
+                if (++pull.age >= 10) {
+                    pull.stage = 5;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 5) {
+                if (pull.age++ < 6) {
+                    double fade = 1.0 - pull.age / 6.0;
+                    openScytheRift(pull.level, pull.tip, pull.direction,
+                            0.55 * fade, 0.82 * fade, pull.age);
+                } else {
+                    if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
+                    iterator.remove();
+                }
+            }
+        }
+    }""",
+    "scythe pull and slash implementation"
+)
+# Attribute import is needed for slash damage parity with the real sword hit.
+abilities = replace_once(
+    abilities,
+    "import net.minecraft.world.entity.Mob;",
+    "import net.minecraft.world.entity.Mob;\\nimport net.minecraft.world.entity.ai.attributes.Attributes;",
+    "scythe attack attribute import"
+)
+
+# Add a center-line block ray test and terminate the air slash on its first
+# target or solid block. Other existing rift projectiles retain their behavior.
+fly_start = abilities.index("    static void fly() {")
+fly_end = abilities.index("    private static void strike(Flying f, Vec3 at) {", fly_start)
+new_fly = """    static void fly() {
+        FLYING.removeIf(f -> {
+            if (!f.owner.isAlive() || f.owner.isRemoved() || f.owner.level() != f.level) return true;
+            if (f.level.getGameTime() < f.startTick) return false;
+            double next = Math.min(f.range, f.done + f.speed);
+            boolean blocked = false;
+            if (f.stopOnCollision) {
+                Vec3 from = f.start.add(f.dir.scale(f.done));
+                Vec3 to = f.start.add(f.dir.scale(next));
+                BlockHitResult obstruction = f.level.clip(new ClipContext(from, to,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, f.owner));
+                if (obstruction.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    next = Math.max(f.done, Math.min(next,
+                            f.done + from.distanceTo(obstruction.getLocation()) - 0.08));
+                    blocked = true;
+                }
+            }
+
+            boolean entityHit = false;
+            for (double s = f.done; s <= next; s += 0.5) {
+                double w = f.width * Math.min(1, 0.25 + s / 5);
+                for (double t = -1; t <= 1; t += 0.5 / Math.max(1, w)) {
+                    Vec3 at = f.start.add(f.dir.scale(s - t * t * w * 0.6)).add(f.across.scale(t * w));
+                    if (at.subtract(f.start).dot(f.dir) < 0) continue;
+                    strike(f, at);
+                    if (f.stopOnCollision && !f.hit.isEmpty()) {
+                        entityHit = true;
+                        break;
+                    }
+                    if (f.breaks) {
+                        cut(f, BlockPos.containing(at));
+                        if (f.big) {
+                            cut(f, BlockPos.containing(at.add(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.add(f.across.scale(1.3))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(1.3))));
+                            for (int dy = 1; dy <= 3; dy++) {
+                                cut(f, BlockPos.containing(at.add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, -dy, 0)));
+                            }
+                        } else {
+                            cut(f, BlockPos.containing(at.add(0, 1, 0)));
+                            cut(f, BlockPos.containing(at.add(0, -1, 0)));
+                        }
+                    }
+                    if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
+                        f.level.sendParticles(CrimsonDimension.scarletDust(1.3f), at.x, at.y, at.z, 4, 0.18, 0.18, 0.18, 0.012);
+                    } else if (!f.big && ((int) (s * 2)) % 6 == 0 && Math.abs(t) < 0.7) {
+                        f.level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 2, 0.12, 0.12, 0.12, 0.12);
+                    }
+                }
+                if (entityHit) break;
+            }
+            f.done = next;
+            return entityHit || blocked || next >= f.range;
+        });
+    }
+
+"""
+abilities = abilities[:fly_start] + new_fly + abilities[fly_end:]
+
+# Advance pull-through rifts on the server tick (not on the client).
+abilities = replace_once(
+    abilities,
+    """    static void serverTick(net.minecraft.server.MinecraftServer server) {
+        fly();""",
+    """    static void serverTick(net.minecraft.server.MinecraftServer server) {
+        fly();
+        tickScythePulls();""",
+    "server scythe pull tick"
+)
+abilities_path.write_text(abilities, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Client: left-clicking empty air with the scythe sends an authenticated
+# gameplay request; pose 7 is a two-arm chain-pull animation with a backward
+# body recoil. No client-side damage or target movement is performed.
+# ---------------------------------------------------------------------------
+client_path = JAVA / "Client.java"
+client = client_path.read_text(encoding="utf-8")
+client = replace_once(
+    client,
+    """            case 5, 6 -> 15; // вход/выход из Изнанки
+            default -> 0;""",
+    """            case 5, 6 -> 15; // вход/выход из Изнанки
+            case 7 -> 42; // рывок цепью косы
+            default -> 0;""",
+    "scythe pull animation duration"
+)
+client = replace_once(
+    client,
+    """            case 6 -> {
+                float drawIn = smooth(t / 0.42f);
+                float returnOut = smooth((t - 0.40f) / 0.60f);
+                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
+                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
+                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
+                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
+            }
+            default -> { return false; }""",
+    """            case 6 -> {
+                float drawIn = smooth(t / 0.42f);
+                float returnOut = smooth((t - 0.40f) / 0.60f);
+                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
+                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
+                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
+                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
+            }
+            case 7 -> {
+                float brace = smooth(t / 0.22f);
+                float pull = smooth((t - 0.18f) / 0.42f);
+                float settle = smooth((t - 0.72f) / 0.28f);
+                model.rightArm.xRot = -0.25f - 1.65f * brace + 1.15f * pull - 0.35f * settle;
+                model.leftArm.xRot = -0.25f - 1.50f * brace + 1.05f * pull - 0.30f * settle;
+                model.rightArm.zRot = -0.28f - 0.55f * brace + 0.88f * pull;
+                model.leftArm.zRot = 0.28f + 0.52f * brace - 0.84f * pull;
+                model.rightArm.yRot = -0.20f - 0.18f * pull;
+                model.leftArm.yRot = 0.20f + 0.18f * pull;
+                model.body.xRot = -0.10f * brace - 0.34f * pull + 0.18f * settle;
+                model.body.yRot = -0.08f * pull;
+                model.head.xRot = -0.10f * brace + 0.08f * pull;
+                model.rightLeg.xRot = 0.10f * pull;
+                model.leftLeg.xRot = 0.10f * pull;
+            }
+            default -> { return false; }""",
+    "scythe pull animation pose"
+)
+client = replace_once(
+    client,
+    """        NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
+    """        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty e) -> {
+            if (e.getItemStack().is(RiftLord.RIFT_SCYTHE.get())
+                    && e.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND) {
+                PacketDistributor.sendToServer(new UsePayload(10));
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
+    "scythe air click handler"
+)
+client_path.write_text(client, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# Stalker model: replace the old short, narrow rig with a taller, long-limbed
+# silhouette, crown-like horns, hooked claws, a ribbed torso and torn mantle.
+# Hitbox and spawn clearance are enlarged to match the new geometry.
+# ---------------------------------------------------------------------------
+model_path = JAVA / "RiftMobClientModels.java"
+model_source = model_path.read_text(encoding="utf-8")
+model_start = model_source.find("    static final class StalkerModel extends HierarchicalModel<RiftMobs.RiftStalker> {")
+model_end = model_source.find("    static final class StalkerRenderer", model_start)
+if model_start < 0 or model_end < 0 or model_end <= model_start:
+    raise SystemExit("Stalker model block not found after the existing model alignment pass.")
+
+new_model = r'''
+    static final class StalkerModel extends HierarchicalModel<RiftMobs.RiftStalker> {
+        static final ModelLayerLocation LAYER = new ModelLayerLocation(
+                ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "rift_stalker"), "main");
+        private final ModelPart root, head, body, leftArm, rightArm, leftLeg, rightLeg, mantle, spines;
+
+        StalkerModel(ModelPart root) {
+            this.root = root;
+            this.head = root.getChild("head");
+            this.body = root.getChild("body");
+            this.leftArm = root.getChild("left_arm");
+            this.rightArm = root.getChild("right_arm");
+            this.leftLeg = root.getChild("left_leg");
+            this.rightLeg = root.getChild("right_leg");
+            this.mantle = root.getChild("mantle");
+            this.spines = root.getChild("spines");
+        }
+
+        static LayerDefinition createBodyLayer() {
+            MeshDefinition mesh = new MeshDefinition();
+            PartDefinition root = mesh.getRoot();
+
+            root.addOrReplaceChild("head", CubeListBuilder.create()
+                    .texOffs(0, 0).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 11.0F, 8.0F)
+                    .texOffs(34, 0).addBox(-5.0F, -10.0F, -4.5F, 10.0F, 3.0F, 9.0F)
+                    .texOffs(74, 0).addBox(-3.2F, 1.0F, -5.0F, 6.4F, 3.5F, 2.0F)
+                    .texOffs(92, 0).addBox(-4.5F, -5.0F, -4.8F, 1.5F, 5.0F, 1.5F)
+                    .texOffs(98, 0).addBox(3.0F, -5.0F, -4.8F, 1.5F, 5.0F, 1.5F)
+                    // Uneven crown horns and cheek hooks make the head read as a mask.
+                    .texOffs(106, 0).addBox(-5.0F, -17.0F, -1.0F, 2.0F, 9.0F, 2.0F)
+                    .texOffs(114, 0).addBox(-7.0F, -20.0F, -0.5F, 2.0F, 5.0F, 1.5F)
+                    .texOffs(106, 12).addBox(3.0F, -14.0F, -1.0F, 2.0F, 7.0F, 2.0F)
+                    .texOffs(114, 12).addBox(5.0F, -17.0F, -0.5F, 2.0F, 5.0F, 1.5F)
+                    .texOffs(106, 24).addBox(-6.0F, -3.0F, -4.0F, 2.0F, 6.0F, 2.0F)
+                    .texOffs(114, 24).addBox(4.0F, -3.0F, -4.0F, 2.0F, 6.0F, 2.0F),
+                    PartPose.offset(0.0F, -10.0F, 0.0F));
+
+            root.addOrReplaceChild("body", CubeListBuilder.create()
+                    .texOffs(0, 36).addBox(-5.0F, -10.0F, -3.5F, 10.0F, 20.0F, 7.0F)
+                    .texOffs(36, 36).addBox(-6.0F, -6.0F, -4.5F, 12.0F, 8.0F, 2.0F)
+                    .texOffs(64, 36).addBox(-5.5F, 4.0F, -4.2F, 11.0F, 5.0F, 8.0F)
+                    .texOffs(92, 36).addBox(-3.0F, -6.0F, -5.2F, 6.0F, 8.0F, 2.0F)
+                    .texOffs(108, 36).addBox(-1.5F, -3.5F, -5.6F, 3.0F, 5.0F, 1.0F),
+                    PartPose.offset(0.0F, 3.0F, 0.0F));
+
+            root.addOrReplaceChild("left_arm", CubeListBuilder.create()
+                    .texOffs(0, 68).addBox(-2.2F, -2.0F, -2.2F, 4.4F, 21.0F, 4.4F)
+                    .texOffs(18, 68).addBox(-3.5F, -4.0F, -3.5F, 7.0F, 6.0F, 7.0F)
+                    .texOffs(48, 68).addBox(-2.8F, 13.0F, -3.0F, 5.6F, 6.0F, 5.6F)
+                    .texOffs(72, 68).addBox(-2.4F, 18.0F, -3.1F, 4.8F, 5.0F, 5.8F)
+                    .texOffs(94, 68).addBox(-2.1F, 21.0F, -4.0F, 4.2F, 5.0F, 4.2F),
+                    PartPose.offset(7.5F, -2.0F, 0.0F));
+
+            root.addOrReplaceChild("right_arm", CubeListBuilder.create()
+                    .texOffs(0, 96).addBox(-2.2F, -2.0F, -2.2F, 4.4F, 21.0F, 4.4F)
+                    .texOffs(18, 96).addBox(-3.5F, -4.0F, -3.5F, 7.0F, 6.0F, 7.0F)
+                    .texOffs(48, 96).addBox(-2.8F, 13.0F, -3.0F, 5.6F, 6.0F, 5.6F)
+                    .texOffs(72, 96).addBox(-2.4F, 18.0F, -3.1F, 4.8F, 5.0F, 5.8F)
+                    .texOffs(94, 96).addBox(-2.1F, 21.0F, -4.0F, 4.2F, 5.0F, 4.2F),
+                    PartPose.offset(-7.5F, -2.0F, 0.0F));
+
+            root.addOrReplaceChild("left_leg", CubeListBuilder.create()
+                    .texOffs(0, 72).addBox(-2.5F, 0.0F, -2.7F, 5.0F, 16.0F, 5.5F)
+                    .texOffs(22, 72).addBox(-3.1F, 8.0F, -3.3F, 6.2F, 4.5F, 6.5F)
+                    .texOffs(44, 72).addBox(-3.0F, 14.0F, -4.1F, 6.0F, 3.0F, 8.0F),
+                    PartPose.offset(2.8F, 12.0F, 0.0F));
+
+            root.addOrReplaceChild("right_leg", CubeListBuilder.create()
+                    .texOffs(0, 96).addBox(-2.5F, 0.0F, -2.7F, 5.0F, 16.0F, 5.5F)
+                    .texOffs(22, 96).addBox(-3.1F, 8.0F, -3.3F, 6.2F, 4.5F, 6.5F)
+                    .texOffs(44, 96).addBox(-3.0F, 14.0F, -4.1F, 6.0F, 3.0F, 8.0F),
+                    PartPose.offset(-2.8F, 12.0F, 0.0F));
+
+            root.addOrReplaceChild("mantle", CubeListBuilder.create()
+                    .texOffs(64, 72).addBox(-7.0F, -4.0F, 3.0F, 14.0F, 7.0F, 3.0F)
+                    .texOffs(64, 84).addBox(-7.0F, 1.0F, 4.0F, 5.0F, 22.0F, 2.0F)
+                    .texOffs(82, 84).addBox(2.0F, 0.0F, 4.0F, 5.0F, 24.0F, 2.0F)
+                    .texOffs(100, 84).addBox(-3.0F, 4.0F, 5.0F, 6.0F, 21.0F, 1.5F)
+                    .texOffs(116, 84).addBox(-8.0F, -2.0F, 2.5F, 2.0F, 13.0F, 3.0F),
+                    PartPose.offset(0.0F, 7.0F, 0.0F));
+
+            root.addOrReplaceChild("spines", CubeListBuilder.create()
+                    .texOffs(104, 8).addBox(-1.5F, -12.0F, 0.0F, 3.0F, 13.0F, 3.0F)
+                    .texOffs(104, 24).addBox(-6.0F, -8.0F, 0.0F, 3.0F, 10.0F, 3.0F)
+                    .texOffs(116, 24).addBox(3.0F, -7.0F, 0.0F, 3.0F, 9.0F, 3.0F)
+                    .texOffs(104, 42).addBox(-4.0F, 2.0F, 0.0F, 2.0F, 8.0F, 2.0F)
+                    .texOffs(112, 42).addBox(2.0F, 1.0F, 0.0F, 2.0F, 8.0F, 2.0F),
+                    PartPose.offset(0.0F, 3.0F, 4.5F));
+
+            return LayerDefinition.create(mesh, 128, 128);
+        }
+
+        @Override public ModelPart root() { return root; }
+
+        @Override public void setupAnim(RiftMobs.RiftStalker entity, float limbSwing, float limbSwingAmount,
+                                        float ageInTicks, float netHeadYaw, float headPitch) {
+            head.yRot = netHeadYaw * ((float) Math.PI / 180.0F);
+            head.xRot = headPitch * ((float) Math.PI / 180.0F) * 0.68F;
+            float walk = Mth.cos(limbSwing * 0.54F) * limbSwingAmount;
+            leftLeg.xRot = walk * 0.82F;
+            rightLeg.xRot = -walk * 0.82F;
+            leftArm.xRot = -0.36F - walk * 0.40F;
+            rightArm.xRot = -0.48F + walk * 0.40F;
+            leftArm.zRot = 0.10F + 0.06F * Mth.sin(ageInTicks * 0.07F);
+            rightArm.zRot = -0.12F - 0.06F * Mth.sin(ageInTicks * 0.07F);
+            body.xRot = 0.04F + 0.025F * Mth.sin(ageInTicks * 0.08F);
+            body.yRot = 0.025F * Mth.sin(ageInTicks * 0.045F);
+            mantle.xRot = 0.08F + 0.10F * Mth.sin(ageInTicks * 0.11F);
+            mantle.yRot = 0.06F * Mth.sin(ageInTicks * 0.08F);
+            spines.yRot = 0.08F * Mth.sin(ageInTicks * 0.06F);
+            spines.xRot = 0.045F * Mth.cos(ageInTicks * 0.09F);
+        }
+    }
+
+'''
+model_source = model_source[:model_start] + new_model + model_source[model_end:]
+# The older alignment pass added a 0.84 scale. This custom rig is already
+# modeled at its new height, so remove that legacy down-scale.
+model_source = replace_once(
+    model_source,
+    """        @Override protected void scale(RiftMobs.RiftStalker entity,
+                                       com.mojang.blaze3d.vertex.PoseStack poseStack,
+                                       float partialTick) {
+            // 39 model pixels × 0.84 = 32.76 px, matching the 2.05-block hitbox.
+            poseStack.scale(0.84F, 0.84F, 0.84F);
+        }
+
+""",
+    "",
+    "remove old stalker scale"
+)
+model_path.write_text(model_source, encoding="utf-8")
+
+# Scale the mob hitbox with the taller model and require a 3-block spawn space.
+replace_file_once(
+    lord_path,
+    '.sized(0.72F, 2.05F).clientTrackingRange(12).build("riftlord:rift_stalker")',
+    '.sized(0.92F, 3.0F).clientTrackingRange(16).build("riftlord:rift_stalker")',
+    "Stalker height and tracking range"
+)
+stalker_manager_path = JAVA / "RiftStalkerManager.java"
+stalker_manager = stalker_manager_path.read_text(encoding="utf-8")
+stalker_manager = replace_once(
+    stalker_manager,
+    "if (!clear(world, feet) || !clear(world, feet.above())) continue;",
+    "if (!clear(world, feet) || !clear(world, feet.above()) || !clear(world, feet.above(2))) continue;",
+    "Stalker three-block spawn clearance"
+)
+stalker_manager_path.write_text(stalker_manager, encoding="utf-8")
+
+# ---------------------------------------------------------------------------
+# High-detail custom texture atlases. These are embedded resources generated
+# during the build; no external texture pack or runtime dependency is used.
+# ---------------------------------------------------------------------------
+def draw_plate(draw, box, base, edge, bright, seed=0):
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, fill=base)
+    draw.line((x0, y0, x1, y0), fill=bright, width=2)
+    draw.line((x0, y0, x0, y1), fill=edge, width=2)
+    draw.line((x0, y1, x1, y1), fill=(7, 8, 15, 255), width=2)
+    draw.line((x1, y0, x1, y1), fill=edge, width=1)
+    rng = random.Random(seed)
+    for _ in range(max(4, (x1 - x0) // 2)):
+        x = rng.randint(x0 + 2, max(x0 + 2, x1 - 2))
+        y = rng.randint(y0 + 2, max(y0 + 2, y1 - 2))
+        if rng.random() < 0.62:
+            draw.point((x, y), fill=bright)
+
+def make_stalker_texture(path: Path):
+    im = Image.new("RGBA", (128, 128), (8, 8, 15, 255))
+    d = ImageDraw.Draw(im)
+    abyss = (17, 20, 32, 255)
+    slate = (34, 42, 59, 255)
+    steel = (75, 91, 112, 255)
+    bone = (127, 139, 151, 255)
+    cyan = (11, 142, 156, 255)
+    glow = (74, 244, 224, 255)
+    violet = (78, 51, 107, 255)
+    ink = (3, 5, 11, 255)
+
+    # Narrow face, cold eye slits, and a segmented crown.
+    draw_plate(d, (0, 0, 30, 28), abyss, steel, bone, 11)
+    d.polygon([(7, 5), (13, 2), (14, 11), (10, 14)], fill=steel)
+    d.polygon([(23, 5), (17, 2), (16, 11), (20, 14)], fill=steel)
+    d.polygon([(5, 13), (13, 12), (12, 17), (4, 18)], fill=ink)
+    d.polygon([(17, 12), (26, 13), (27, 18), (18, 17)], fill=ink)
+    d.line((6, 14, 12, 13), fill=glow, width=2)
+    d.line((19, 13, 26, 14), fill=glow, width=2)
+    d.rectangle((12, 18, 18, 22), fill=ink)
+    d.line((13, 20, 17, 20), fill=bone, width=1)
+    d.line((10, 25, 20, 25), fill=cyan, width=2)
+
+    # Crown horns and bone ridges.
+    draw_plate(d, (34, 0, 72, 28), slate, steel, bone, 21)
+    for x, lean in ((39, -5), (48, -2), (60, 3), (68, 6)):
+        d.polygon([(x, 22), (x + 3, 14), (x + lean, 2), (x + 5, 16)], fill=bone)
+        d.line((x + 2, 19, x + lean + 1, 4), fill=(202, 217, 226, 255), width=1)
+        d.line((x + 1, 19, x + 3, 23), fill=violet, width=2)
+    d.rectangle((47, 22, 58, 25), fill=cyan)
+    d.line((50, 23, 55, 23), fill=glow, width=2)
+
+    # Back of skull and neck plates.
+    draw_plate(d, (78, 0, 127, 28), abyss, violet, steel, 33)
+    for x in range(82, 125, 7):
+        d.polygon([(x, 3), (x + 5, 7), (x + 2, 25), (x - 2, 21)], fill=slate)
+        d.line((x, 6, x + 2, 20), fill=steel, width=1)
+    d.line((101, 4, 101, 26), fill=cyan, width=2)
+
+    # Rib cage and chest core.
+    draw_plate(d, (0, 34, 42, 68), abyss, slate, steel, 41)
+    for y in (39, 45, 51, 57, 63):
+        d.arc((4, y - 3, 39, y + 7), 12, 168, fill=bone, width=2)
+        d.line((5, y + 2, 18, y + 5), fill=steel, width=1)
+        d.line((24, y + 5, 38, y + 2), fill=steel, width=1)
+    d.polygon([(21, 37), (29, 43), (28, 57), (21, 64), (14, 57), (13, 43)], fill=violet)
+    d.polygon([(21, 40), (26, 45), (25, 55), (21, 60), (17, 55), (16, 45)], fill=cyan)
+    d.polygon([(21, 44), (23, 47), (22, 53), (20, 53), (19, 47)], fill=glow)
+    d.line((3, 34, 20, 31), fill=bone, width=2)
+    d.line((23, 31, 40, 35), fill=bone, width=2)
+
+    # Two armored shoulders and long arms with turquoise fissures.
+    for box, seed in [((48, 34, 72, 67), 51), ((78, 34, 102, 67), 57)]:
+        draw_plate(d, box, slate, steel, bone, seed)
+        x0, y0, x1, y1 = box
+        for y in range(y0 + 5, y1 - 2, 8):
+            d.line((x0 + 3, y, x1 - 4, y + 3), fill=violet, width=2)
+        d.line((x0 + 12, y0 + 3, x0 + 8, y1 - 3), fill=cyan, width=2)
+        d.line((x0 + 13, y0 + 4, x0 + 9, y1 - 4), fill=glow, width=1)
+    for box, seed in [((0, 72, 25, 111), 67), ((30, 72, 55, 111), 71)]:
+        draw_plate(d, box, abyss, steel, slate, seed)
+        x0, y0, x1, y1 = box
+        for y in range(y0 + 5, y1 - 2, 7):
+            d.line((x0 + 3, y, x1 - 3, y + 2), fill=bone, width=1)
+        d.line((x0 + 12, y0 + 2, x0 + 8, y1 - 4), fill=cyan, width=2)
+        d.line((x0 + 13, y0 + 4, x0 + 9, y1 - 6), fill=glow, width=1)
+
+    # Gauntlets, hooked claws, and shin plates.
+    draw_plate(d, (60, 74, 83, 106), slate, steel, bone, 81)
+    draw_plate(d, (88, 74, 111, 106), abyss, violet, steel, 87)
+    for x in (63, 69, 75, 91, 98, 105):
+        d.polygon([(x, 96), (x + 2, 100), (x - 1, 108)], fill=bone)
+    d.line((62, 80, 80, 90), fill=cyan, width=2)
+    d.line((90, 81, 108, 92), fill=cyan, width=2)
+    d.line((62, 82, 79, 91), fill=glow, width=1)
+    d.line((91, 83, 107, 93), fill=glow, width=1)
+
+    # Tattered mantle and spine shards.
+    draw_plate(d, (0, 115, 58, 127), ink, violet, steel, 91)
+    draw_plate(d, (62, 112, 127, 127), abyss, violet, bone, 97)
+    for x in (4, 12, 21, 31, 42, 51):
+        d.polygon([(x, 112), (x + 5, 116), (x + 2, 127), (x - 2, 124)], fill=slate)
+        d.line((x + 1, 115, x + 1, 125), fill=cyan if x % 2 else bone, width=1)
+    for x in (68, 78, 91, 105, 118):
+        d.line((x, 114, x + 3, 127), fill=cyan if x % 2 else steel, width=2)
+    d.polygon([(95, 107), (102, 94), (106, 112)], fill=bone)
+    d.polygon([(110, 108), (118, 89), (120, 113)], fill=steel)
+    d.line((98, 105, 103, 97), fill=glow, width=1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path)
+
+def armor_panel(image, box, base, edge, bright, emblem=False):
+    d = ImageDraw.Draw(image)
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    d.rectangle(box, fill=base)
+    for y in range(y0, y1 + 1):
+        t = (y - y0) / max(1, h)
+        shade = tuple(int(base[i] * (1 - 0.12 * t) + bright[i] * (0.12 * t)) for i in range(3)) + (255,)
+        d.line((x0 + 1, y, x1 - 1, y), fill=shade)
+    d.line((x0, y0, x1, y0), fill=bright, width=1)
+    d.line((x0, y0, x0, y1), fill=edge, width=1)
+    d.line((x0, y1, x1, y1), fill=(8, 10, 18, 255), width=1)
+    d.line((x1, y0, x1, y1), fill=edge, width=1)
+    if emblem and w > 5 and h > 5:
+        cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+        d.polygon([(cx, cy - 3), (cx + 3, cy), (cx, cy + 3), (cx - 3, cy)], fill=edge)
+        d.point((cx, cy), fill=(123, 255, 242, 255))
+        d.line((cx - 1, cy - 1, cx + 1, cy + 1), fill=(220, 255, 255, 255), width=1)
+
+def make_armor_layer(path: Path, leggings: bool):
+    im = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+    base = (19, 25, 39)
+    edge = (58, 93, 112)
+    bright = (113, 155, 169)
+    # Give each UV island its own engraved panel, with a luminous seam.
+    if not leggings:
+        panels = [
+            ((0, 0, 15, 15), (22, 29, 45), (84, 125, 145), (133, 174, 184), True),
+            ((16, 0, 39, 15), (16, 25, 38), (62, 107, 125), (119, 170, 182), True),
+            ((40, 0, 55, 15), (24, 30, 46), (74, 105, 129), (137, 176, 190), False),
+            ((56, 0, 63, 15), (20, 26, 41), (71, 108, 130), (126, 171, 183), False),
+            ((0, 16, 15, 31), (22, 28, 42), (73, 113, 130), (126, 169, 181), False),
+            ((16, 16, 31, 31), (19, 26, 40), (71, 112, 130), (123, 168, 180), True),
+            ((32, 16, 47, 31), (21, 28, 42), (67, 104, 126), (123, 161, 180), False),
+            ((48, 16, 63, 31), (18, 24, 38), (72, 109, 133), (131, 171, 185), False),
+        ]
+    else:
+        panels = [
+            ((0, 0, 15, 15), (20, 27, 42), (75, 112, 132), (131, 169, 183), True),
+            ((16, 0, 31, 15), (23, 28, 44), (76, 115, 133), (136, 172, 183), False),
+            ((32, 0, 47, 15), (18, 27, 42), (67, 105, 126), (122, 166, 179), True),
+            ((48, 0, 63, 15), (22, 29, 44), (70, 111, 132), (128, 172, 185), False),
+            ((0, 16, 15, 31), (19, 26, 41), (70, 110, 131), (125, 169, 183), True),
+            ((16, 16, 31, 31), (22, 29, 44), (79, 119, 139), (139, 180, 191), False),
+            ((32, 16, 47, 31), (19, 26, 40), (73, 112, 132), (127, 169, 182), False),
+            ((48, 16, 63, 31), (17, 24, 38), (70, 106, 127), (126, 166, 180), True),
+        ]
+    d = ImageDraw.Draw(im)
+    for idx, (box, b, e, hi, emblem) in enumerate(panels):
+        armor_panel(im, box, b, e, hi, emblem)
+        x0, y0, x1, y1 = box
+        cx = (x0 + x1) // 2
+        # Fine engraved channels and cold luminous seams.
+        if idx % 2 == 0:
+            d.line((cx - 2, y0 + 3, cx + 1, y1 - 3), fill=(18, 130, 147, 255), width=1)
+            d.line((cx - 1, y0 + 4, cx + 2, y1 - 4), fill=(78, 232, 216, 255), width=1)
+        else:
+            d.line((x0 + 3, y0 + 4, x1 - 3, y1 - 4), fill=(76, 106, 137, 255), width=1)
+        for y in range(y0 + 3, y1 - 1, 5):
+            d.point((x0 + 2, y), fill=(140, 180, 192, 255))
+            d.point((x1 - 2, y), fill=(49, 171, 174, 255))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path)
+
+def make_item_icon(path: Path, kind: str):
+    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    dark = (16, 21, 34, 255)
+    steel = (92, 119, 143, 255)
+    bright = (148, 185, 196, 255)
+    cyan = (35, 185, 183, 255)
+    glow = (130, 255, 233, 255)
+    if kind == "helmet":
+        d.polygon([(3, 5), (5, 2), (11, 2), (13, 5), (12, 12), (8, 15), (4, 12)], fill=steel)
+        d.line((4, 5, 12, 5), fill=bright, width=1)
+        d.rectangle((4, 7, 11, 9), fill=dark)
+        d.line((5, 8, 10, 8), fill=glow, width=1)
+    elif kind == "chest":
+        d.polygon([(4, 2), (7, 3), (9, 3), (12, 2), (14, 5), (12, 10), (11, 14), (5, 14), (4, 10), (2, 5)], fill=steel)
+        d.line((4, 4, 12, 4), fill=bright, width=1)
+        d.polygon([(8, 5), (11, 8), (8, 11), (5, 8)], fill=cyan)
+        d.point((8, 8), fill=glow)
+    elif kind == "legs":
+        d.polygon([(3, 2), (7, 2), (7, 8), (6, 14), (3, 14), (2, 9)], fill=steel)
+        d.polygon([(9, 2), (13, 2), (14, 9), (13, 14), (10, 14), (9, 8)], fill=steel)
+        d.line((4, 4, 5, 11), fill=glow, width=1)
+        d.line((11, 4, 12, 11), fill=cyan, width=1)
+    else:
+        d.polygon([(3, 3), (7, 3), (7, 10), (8, 12), (13, 12), (14, 14), (2, 14), (2, 12), (4, 10)], fill=steel)
+        d.line((4, 5, 6, 10), fill=bright, width=1)
+        d.line((5, 12, 12, 12), fill=glow, width=1)
+    d.point((8, 1), fill=cyan)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path)
+
+make_stalker_texture(ASSETS / "textures/entity/rift_stalker.png")
+make_armor_layer(ASSETS / "textures/models/armor/abyssal_layer_1.png", False)
+make_armor_layer(ASSETS / "textures/models/armor/abyssal_layer_2.png", True)
+for piece in ("helmet", "chestplate", "leggings", "boots"):
+    kind = {"helmet": "helmet", "chestplate": "chest", "leggings": "legs", "boots": "boots"}[piece]
+    make_item_icon(ASSETS / f"textures/item/abyssal_{piece}.png", kind)
+    write_json(ASSETS / f"models/item/abyssal_{piece}.json", {
+        "parent": "minecraft:item/generated",
+        "textures": {"layer0": f"riftlord:item/abyssal_{piece}"}
+    })
+
+# Mid-game scythe recipe: iron, amethyst, crying obsidian and sticks only.
+recipe_dir = RES / "data/riftlord/recipe"
+write_json(recipe_dir / "rift_scythe.json", {
+    "type": "minecraft:crafting_shaped",
+    "category": "combat",
+    "pattern": [" IA", "ACA", " S "],
+    "key": {
+        "I": {"item": "minecraft:iron_ingot"},
+        "A": {"item": "minecraft:amethyst_shard"},
+        "C": {"item": "minecraft:crying_obsidian"},
+        "S": {"item": "minecraft:stick"}
+    },
+    "result": {"id": "riftlord:rift_scythe", "count": 1}
+})
+
+# Four independent armor recipes; no netherite and no hidden set bonus.
+armor_recipes = {
+    "abyssal_helmet": {
+        "pattern": ["AAA", "A A"],
+        "key": {"A": {"item": "minecraft:amethyst_shard"}}
+    },
+    "abyssal_chestplate": {
+        "pattern": ["A A", "ICI", "III"],
+        "key": {"A": {"item": "minecraft:amethyst_shard"}, "I": {"item": "minecraft:iron_ingot"},
+                "C": {"item": "minecraft:copper_ingot"}}
+    },
+    "abyssal_leggings": {
+        "pattern": ["III", "A A", "I I"],
+        "key": {"A": {"item": "minecraft:amethyst_shard"}, "I": {"item": "minecraft:iron_ingot"}}
+    },
+    "abyssal_boots": {
+        "pattern": ["A A", "I I"],
+        "key": {"A": {"item": "minecraft:amethyst_shard"}, "I": {"item": "minecraft:iron_ingot"}}
+    }
+}
+for name, data in armor_recipes.items():
+    write_json(recipe_dir / f"{name}.json", {
+        "type": "minecraft:crafting_shaped",
+        "category": "equipment",
+        "pattern": data["pattern"],
+        "key": data["key"],
+        "result": {"id": f"riftlord:{name}", "count": 1}
+    })
+
+# Translation keys are updated without replacing existing locale content.
+for locale, names in {
+    "ru_ru.json": {
+        "item.riftlord.abyssal_helmet": "Шлем Бездны",
+        "item.riftlord.abyssal_chestplate": "Кираса Бездны",
+        "item.riftlord.abyssal_leggings": "Поножи Бездны",
+        "item.riftlord.abyssal_boots": "Сапоги Бездны",
+        "item.riftlord.rift_scythe": "Коса Разлома",
+        "message.riftlord.scythe_pull_cooldown": "Коса Разлома перезаряжается: %s с"
+    },
+    "en_us.json": {
+        "item.riftlord.abyssal_helmet": "Abyssal Helm",
+        "item.riftlord.abyssal_chestplate": "Abyssal Cuirass",
+        "item.riftlord.abyssal_leggings": "Abyssal Greaves",
+        "item.riftlord.abyssal_boots": "Abyssal Boots",
+        "item.riftlord.rift_scythe": "Rift Scythe",
+        "message.riftlord.scythe_pull_cooldown": "Rift Scythe recharging: %s sec."
+    }
+}.items():
+    path = ASSETS / "lang" / locale
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(names)
+    write_json(path, data)
+
+# ---------------------------------------------------------------------------
+# Static safety/compatibility audit for what can be verified without launching
+# a Minecraft client or dedicated server.
+# ---------------------------------------------------------------------------
+with Image.open(ASSETS / "textures/entity/rift_stalker.png") as im:
+    if im.size != (128, 128) or im.mode != "RGBA":
+        raise SystemExit("Stalker texture must be a 128x128 RGBA atlas.")
+with Image.open(ASSETS / "textures/models/armor/abyssal_layer_1.png") as im:
+    if im.size != (64, 32) or im.mode != "RGBA":
+        raise SystemExit("Abyssal layer 1 must be a 64x32 RGBA armor texture.")
+with Image.open(ASSETS / "textures/models/armor/abyssal_layer_2.png") as im:
+    if im.size != (64, 32) or im.mode != "RGBA":
+        raise SystemExit("Abyssal layer 2 must be a 64x32 RGBA armor texture.")
+for path in recipe_dir.glob("*.json"):
+    json.loads(path.read_text(encoding="utf-8"))
+
+phase_check = (JAVA / "Phase.java").read_text(encoding="utf-8")
+abilities_check = (JAVA / "Abilities.java").read_text(encoding="utf-8")
+lord_check = (JAVA / "RiftLord.java").read_text(encoding="utf-8")
+client_check = (JAVA / "Client.java").read_text(encoding="utf-8")
+assert "enablePhaseFlight(p, s)" in phase_check and "restorePhaseFlight(p, state)" in phase_check
+assert "tickScythePulls();" in abilities_check and "stopOnCollision = true" in abilities_check
+assert "new RiftScytheItem" in lord_check and "ABYSSAL_ARMOR" in lord_check
+assert "PlayerInteractEvent.LeftClickEmpty" in client_check and "case 7 -> 42" in client_check
+assert (JAVA / "RiftScytheItem.java").is_file()
+print("Phase flight, server-authoritative scythe rifts/slash, chain-pull pose, taller Stalker, and Abyssal armor installed.")
