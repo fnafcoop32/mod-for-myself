@@ -38,7 +38,6 @@ import net.minecraft.world.phys.Vec3;
 final class RiftWolf extends TamableAnimal {
     RiftWolf(EntityType<? extends TamableAnimal> type, Level level) {
         super(type, level);
-        this.setTame(false);
     }
 
     static AttributeSupplier.Builder createAttributes() {
