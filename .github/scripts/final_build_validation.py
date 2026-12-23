@@ -55,9 +55,9 @@ checks = {
         "getParentModel().body, bodyGeometry",
         "playerArm, armGeometry, armGlow",
         "playerLeg, legGeometry, legGlow",
-        "leftShard.setPos(-5.5F, -3.3F, -3.05F)",
-        "rightShard.setPos(5.5F, -3.3F, -3.05F)",
-        "backShard.setPos(0.0F, -4.6F, 2.85F)",
+        "PartPose.offset(-5.3F, -4.5F, -2.45F)",
+        "PartPose.offset(5.3F, -4.5F, -2.45F)",
+        "PartPose.offset(0.0F, -4.6F, 2.35F)",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
