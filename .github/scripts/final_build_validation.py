@@ -17,7 +17,7 @@ checks = {
         "StalkerRenderer::new",
         "StalkerModel.LAYER",
         "RiftKunaiProjectileRenderer::new",
-        "StormClient::render",
+        "StormClient.render(event)",
     ],
     "RiftArenaManager.java": [
         "ARENA_RADIUS = 36",
