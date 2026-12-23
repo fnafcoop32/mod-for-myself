@@ -619,15 +619,15 @@ new_fly = """    static void fly() {
 abilities = abilities[:fly_start] + new_fly + abilities[fly_end:]
 
 # Advance pull-through rifts on the server tick (not on the client).
-abilities = replace_once(
-    abilities,
-    """    static void serverTick(net.minecraft.server.MinecraftServer server) {
-        fly();""",
-    """    static void serverTick(net.minecraft.server.MinecraftServer server) {
-        fly();
-        tickScythePulls();""",
-    "server scythe pull tick"
-)
+if "tickScythePulls();" not in abilities:
+    server_tick = abilities.find("    static void serverTick(")
+    if server_tick < 0:
+        raise SystemExit("Abilities.serverTick method was not found.")
+    fly_line = abilities.find("        fly();", server_tick)
+    method_end = abilities.find("\n    }", server_tick)
+    if fly_line < 0 or (method_end >= 0 and fly_line > method_end):
+        raise SystemExit("Abilities.serverTick does not contain its expected fly() call.")
+    abilities = abilities[:fly_line] + "        fly();\n        tickScythePulls();" + abilities[fly_line + len("        fly();"):]
 abilities_path.write_text(abilities, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
