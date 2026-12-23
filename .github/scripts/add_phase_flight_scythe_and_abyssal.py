@@ -1455,7 +1455,7 @@ def make_abyssal_atlas(path: Path, glow: bool = False):
     for ty in range(0, 128, 16):
         for tx in range(0, 128, 16):
             if glow:
-                d.rectangle((tx, ty, tx + 15, ty + 15), fill=(20, 5, 36, 255))
+                # Keep the emissive atlas transparent; only runes and seams glow.
                 d.rectangle((tx + 2, ty + 2, tx + 13, ty + 13), outline=(81, 26, 132, 255))
                 d.line((tx + 3, ty + 12, tx + 8, ty + 3, tx + 12, ty + 12),
                        fill=(185, 87, 255, 255), width=2)
