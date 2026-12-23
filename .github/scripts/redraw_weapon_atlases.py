@@ -40,7 +40,7 @@ def make_atlas(name, palette):
         x1 = round((idx + 1) * 128 / 5) - 1
         # Flat metal base with a narrow, consistent highlight.
         for y in range(128):
-            t = 0.18 + 0.12 * (y % 32) / 31
+            t = 0.48 + 0.42 * (y % 32) / 31
             row = mix(dark, mid, t)
             for x in range(x0, x1 + 1):
                 edge = min(x - x0, x1 - x)
@@ -62,11 +62,12 @@ def make_atlas(name, palette):
                 d.line((x0 + 6, y, cx, y + 4, x1 - 6, y), fill=light + (180,), width=1)
         elif idx == 1:  # matte obsidian
             for y in range(0, 128, 16):
-                d.line((x0 + 4, y, x1 - 4, y), fill=light + (70,), width=1)
+                d.line((x0 + 4, y, x1 - 4, y), fill=light + (170,), width=1)
+            d.line((cx - 2, 0, cx - 2, 127), fill=mid + (255,), width=2)
         elif idx == 2:  # single crimson inlay
             d.line((cx, 0, cx, 127), fill=dark + (255,), width=5)
-            d.line((cx, 0, cx, 127), fill=mid + (255,), width=3)
-            d.line((cx, 0, cx, 127), fill=light + (255,), width=1)
+            d.line((cx, 0, cx, 127), fill=mid + (255,), width=5)
+            d.line((cx, 0, cx, 127), fill=light + (255,), width=2)
             for y in range(12, 128, 32):
                 d.rectangle((cx - 2, y, cx + 2, y + 3), fill=light + (255,))
         elif idx == 3:  # simple antique-gold trim
