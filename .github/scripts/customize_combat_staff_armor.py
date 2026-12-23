@@ -302,206 +302,204 @@ storm = storm[:m.start()] + new_sky + storm[m.end():]
 storm_path.write_text(storm, encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# Armor: repair arm alignment, add angular 3D plates/spurs and repaint both
-# the vanilla base material and the emissive 3D geometry in obsidian/crimson.
-# ---------------------------------------------------------------------------
-armor_path = ROOT / "BloodMonarchArmorLayer.java"
-armor = armor_path.read_text(encoding="utf-8")
+# Armor intentionally remains untouched here.  The 1.0.6 source model and
+# original atlas textures are restored from riftlord_src.zip on every build.
+# Keeping the original arm-side alignment is important for both player skins.
 
-armor = replace_once(
-    armor,
-    """        // Broad 3D shoulder pauldrons and several freely levitating shards.
-        PartDefinition body = root.addOrReplaceChild("body_geometry", CubeListBuilder.create(), PartPose.ZERO);""",
-    """        // Broad 3D shoulder pauldrons and several freely levitating shards.
-        PartDefinition body = root.addOrReplaceChild("body_geometry", CubeListBuilder.create(), PartPose.ZERO);""",
-    "armor body geometry anchor",
-)
-
-head_anchor = """        head.addOrReplaceChild("crown_side_fins", CubeListBuilder.create()
-                .texOffs(36, 40).addBox(-5.0F, -8.0F, -0.8F, 1.0F, 3.0F, 1.3F)
-                .texOffs(36, 40).addBox(4.0F, -8.0F, -0.8F, 1.0F, 3.0F, 1.3F), PartPose.ZERO);"""
-head_extra = head_anchor + """
-        head.addOrReplaceChild("crown_center_spike", CubeListBuilder.create()
-                .texOffs(48, 0).addBox(-0.75F, -11.2F, -0.75F, 1.5F, 3.2F, 1.5F), PartPose.ZERO);"""
-armor = replace_once(armor, head_anchor, head_extra, "3D crown central spike")
-
-left_shard_anchor = "        PartDefinition leftShard = body.addOrReplaceChild(\"left_shard\", CubeListBuilder.create()"
-extra_body = """        // A raised sternum keel and waist guard replace the flat, undersized chest silhouette.
-        body.addOrReplaceChild("sternum_guard", CubeListBuilder.create()
-                .texOffs(44, 40).addBox(-1.7F, -9.2F, -3.75F, 3.4F, 5.2F, 0.9F)
-                .texOffs(48, 46).addBox(-1.1F, -8.4F, -4.0F, 2.2F, 3.6F, 0.35F), PartPose.ZERO);
-        body.addOrReplaceChild("waist_guard", CubeListBuilder.create()
-                .texOffs(0, 56).addBox(-3.3F, -2.0F, -2.85F, 6.6F, 1.35F, 0.85F), PartPose.ZERO);
-        body.addOrReplaceChild("left_pauldron_blade", CubeListBuilder.create()
-                .texOffs(52, 20).addBox(-8.4F, -8.0F, -0.8F, 1.3F, 3.8F, 1.6F), PartPose.ZERO);
-        body.addOrReplaceChild("right_pauldron_blade", CubeListBuilder.create()
-                .texOffs(52, 20).addBox(7.1F, -8.0F, -0.8F, 1.3F, 3.8F, 1.6F), PartPose.ZERO);
-
-"""
-if left_shard_anchor not in armor:
-    raise SystemExit("Armor shard insertion anchor not found.")
-armor = armor.replace(left_shard_anchor, extra_body + left_shard_anchor, 1)
-
-body_glow_anchor = """        PartDefinition bodyGlow = root.addOrReplaceChild("body_glow", CubeListBuilder.create(), PartPose.ZERO);"""
-body_glow_extra = body_glow_anchor + """
-        bodyGlow.addOrReplaceChild("sternum_core", CubeListBuilder.create()
-                .texOffs(40, 0).addBox(-0.75F, -7.7F, -4.12F, 1.5F, 2.2F, 0.18F), PartPose.ZERO);"""
-armor = replace_once(armor, body_glow_anchor, body_glow_extra, "armor sternum glow")
-
-leg_glow_anchor = """        PartDefinition legGlow = root.addOrReplaceChild("leg_glow", CubeListBuilder.create(), PartPose.ZERO);"""
-leg_extra = """        leg.addOrReplaceChild("knee_side_spurs", CubeListBuilder.create()
-                .texOffs(48, 50).addBox(-2.9F, 5.2F, -1.2F, 0.75F, 2.0F, 1.7F)
-                .texOffs(48, 50).addBox(2.15F, 5.2F, -1.2F, 0.75F, 2.0F, 1.7F), PartPose.ZERO);
-
-""" + leg_glow_anchor
-armor = replace_once(armor, leg_glow_anchor, leg_extra, "3D knee side spurs")
-
-arm_glow_anchor = """        PartDefinition armGlow = root.addOrReplaceChild("arm_glow", CubeListBuilder.create(), PartPose.ZERO);"""
-arm_extra = """        arms.addOrReplaceChild("forearm_ridge", CubeListBuilder.create()
-                .texOffs(44, 40).addBox(-2.15F, 2.2F, -2.72F, 4.3F, 1.0F, 0.5F), PartPose.ZERO);
-
-""" + arm_glow_anchor
-armor = replace_once(armor, arm_glow_anchor, arm_extra, "3D forearm ridge")
-
-old_arm_offset = """        // Vanilla's left and right arm cuboids are mirrored around different local X centers.
-        float sideOffset = playerArm.x < 0.0F ? -1.0F : 1.0F;
-        armGeometry.x += sideOffset;
-        armGlow.x += sideOffset;
-"""
-armor = replace_once(armor, old_arm_offset, "", "armor arm alignment")
-armor_path.write_text(armor, encoding="utf-8")
-
-
-# Create a cohesive dark-obsidian material with crimson seams for the base
-# armor layer and the additional 3D plate meshes.
-assets = Path("src/main/resources/assets/riftlord/textures/models/armor")
-assets.mkdir(parents=True, exist_ok=True)
-
-
-def make_metal_atlas(path: Path, size: tuple[int, int], geometry: bool) -> None:
-    w, h = size
-    image = Image.new("RGBA", size, (15, 11, 19, 255))
-    pix = image.load()
-    for y in range(h):
-        for x in range(w):
-            tile = (x // 8 + y // 8) & 1
-            grain = ((x * 17 + y * 31 + (x * y) % 19) % 7)
-            base = 15 + tile * 3 + grain
-            pix[x, y] = (base + 2, max(8, base - 4), base + 5, 255)
-
-    draw = ImageDraw.Draw(image)
-    for x in range(0, w, 8):
-        draw.line((x, 0, x, h - 1), fill=(51, 34, 54, 255), width=1)
-        if x + 1 < w:
-            draw.line((x + 1, 0, x + 1, h - 1), fill=(24, 17, 29, 255), width=1)
-    for y in range(0, h, 8):
-        draw.line((0, y, w - 1, y), fill=(47, 29, 45, 255), width=1)
-
-    step = 12 if geometry else 10
-    for x in range(3, w, step):
-        draw.line((x, 2, x, h - 3), fill=(92, 15, 39, 255), width=1)
-        if x + 1 < w:
-            draw.line((x + 1, 2, x + 1, h - 3), fill=(174, 24, 58, 255), width=1)
-    for y in range(5, h, 16):
-        draw.line((2, y, w - 3, y), fill=(72, 17, 45, 255), width=1)
-
-    for cy in range(4, h, 16):
-        for cx in range(4, w, 16):
-            draw.polygon(
-                [(cx, cy - 2), (cx + 2, cy), (cx, cy + 2), (cx - 2, cy)],
-                fill=(110, 17, 48, 255),
-                outline=(206, 38, 76, 255),
-            )
-            draw.point((cx, cy), fill=(255, 77, 112, 255))
-    # Fine violet bevels and broken scarlet cracks.
-    for y in range(2, h, 11):
-        draw.line((1, y, max(1, w // 3), max(0, y - 3)), fill=(83, 47, 92, 255), width=1)
-        draw.line((w - w // 3, min(h - 1, y + 3), w - 2, y), fill=(113, 21, 54, 255), width=1)
-
-    image.save(path)
-
-
-def make_glow_atlas(path: Path, size: tuple[int, int] = (64, 64)) -> None:
-    image = Image.new("RGBA", size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    bright = (255, 45, 88, 255)
-    mid = (190, 18, 58, 220)
-    violet = (154, 54, 196, 205)
-    # Helmet eyes and crown gem.
-    draw.line((1, 2, 7, 2), fill=bright, width=2)
-    draw.line((9, 2, 15, 2), fill=bright, width=2)
-    draw.polygon([(19, 0), (22, 3), (19, 6), (16, 3)], fill=bright)
-    # Chest runes and shard cores.
-    draw.line((24, 1, 24, 9), fill=mid, width=2)
-    draw.line((33, 1, 33, 9), fill=mid, width=2)
-    draw.polygon([(43, 0), (47, 4), (43, 8), (39, 4)], fill=bright)
-    draw.polygon([(54, 0), (58, 4), (54, 8), (50, 4)], fill=violet)
-    # Knee, shin, boot and forearm inlays, matching the LayerDefinition texOffs.
-    for x, y in [(1, 17), (9, 17), (18, 17), (27, 17), (35, 17), (44, 17), (53, 17)]:
-        draw.line((x, y, x, y + 9), fill=bright if x % 2 else violet, width=2)
-    draw.line((1, 30, 10, 30), fill=mid, width=2)
-    draw.line((24, 42, 24, 54), fill=bright, width=2)
-    draw.line((33, 42, 40, 42), fill=violet, width=2)
-    draw.polygon([(48, 42), (52, 46), (48, 50), (44, 46)], fill=bright)
-    draw.line((56, 42, 56, 58), fill=mid, width=2)
-    image.save(path)
-
-
-make_metal_atlas(assets / "blood_monarch_geometry.png", (64, 64), True)
-make_glow_atlas(assets / "blood_monarch_geometry_glow.png", (64, 64))
-
-# Standard ArmorMaterial textures stay 3D around the body, but now share the
-# same black-red metal finish as the custom plates instead of the old mismatched skin.
-make_metal_atlas(assets / "rift_layer_1.png", (64, 32), False)
-make_metal_atlas(assets / "rift_layer_2.png", (64, 32), False)
-make_glow_atlas(assets / "rift_layer_1_e.png", (64, 32))
-make_glow_atlas(assets / "rift_layer_2_e.png", (64, 32))
-
-
-# Refine the staff's existing cuboid model with pointed crown splinters and a
-# brighter central crystal; keep the original handle and hand transforms.
+# Rebuild the staff as a slim 3D relic instead of the previous bulky UV-mapped block.
+# Keep the existing hand/display transforms where possible, but scale the model
+# to a believable staff silhouette in third-person and first-person views.
 model_path = Path("src/main/resources/assets/riftlord/models/item/rift_staff.json")
-model = json.loads(model_path.read_text(encoding="utf-8"))
-elements = model.get("elements", [])
-if len(elements) < 12:
-    raise SystemExit("Rift Staff item model has fewer than 12 base elements; refusing an unsafe edit.")
+old_model = json.loads(model_path.read_text(encoding="utf-8"))
+display = old_model.get("display", {})
+display["thirdperson_righthand"] = {
+    "rotation": [-90, 0, 0], "translation": [0, 1.4, -2.25], "scale": [0.72, 0.72, 0.72]
+}
+display["thirdperson_lefthand"] = {
+    "rotation": [-90, 0, 0], "translation": [0, 1.4, -2.25], "scale": [0.72, 0.72, 0.72]
+}
+display["firstperson_righthand"] = {
+    "rotation": [0, -90, 18], "translation": [1.0, 2.8, 1.0], "scale": [0.66, 0.66, 0.66]
+}
+display["firstperson_lefthand"] = {
+    "rotation": [0, 90, -18], "translation": [1.0, 2.8, 1.0], "scale": [0.66, 0.66, 0.66]
+}
+display["gui"] = {"rotation": [22, 135, 0], "translation": [0, 0, 0], "scale": [0.78, 0.78, 0.78]}
+display["ground"] = {"rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.58, 0.58, 0.58]}
+display["fixed"] = {"rotation": [0, 0, 0], "translation": [0, 0, 0], "scale": [0.7, 0.7, 0.7]}
 
 
-def add_shard(template_index, start, end, rotation):
-    element = copy.deepcopy(elements[template_index])
-    element["from"] = list(start)
-    element["to"] = list(end)
-    if rotation is None:
-        element.pop("rotation", None)
-    else:
+def cube(start, end, uv, rotation=None):
+    """Create one small textured 3D staff element with independent face UVs."""
+    u, v, w, h = uv
+    element = {
+        "from": list(start),
+        "to": list(end),
+        "faces": {
+            "north": {"uv": [u, v, u + w, v + h], "texture": "#layer0"},
+            "south": {"uv": [u + w, v, u + 2 * w, v + h], "texture": "#layer0"},
+            "east": {"uv": [u + 2 * w, v, u + 3 * w, v + h], "texture": "#layer0"},
+            "west": {"uv": [u + 3 * w, v, u + 4 * w, v + h], "texture": "#layer0"},
+            "up": {"uv": [u, v + h, u + w, v + h + w], "texture": "#layer0"},
+            "down": {"uv": [u + w, v + h, u + 2 * w, v + h + w], "texture": "#layer0"},
+        },
+    }
+    if rotation is not None:
         element["rotation"] = rotation
-    model["elements"].append(element)
+    return element
 
 
-add_shard(10, [2.8, 13.0, 7.0], [6.4, 17.5, 9.0],
-          {"angle": -32, "axis": "z", "origin": [4.6, 15.2, 8.0]})
-add_shard(10, [9.6, 13.0, 7.0], [13.2, 17.5, 9.0],
-          {"angle": 32, "axis": "z", "origin": [11.4, 15.2, 8.0]})
-add_shard(10, [7.0, 13.0, 2.8], [9.0, 17.5, 6.4],
-          {"angle": 32, "axis": "x", "origin": [8.0, 15.2, 4.6]})
-add_shard(10, [7.0, 13.0, 9.6], [9.0, 17.5, 13.2],
-          {"angle": -32, "axis": "x", "origin": [8.0, 15.2, 11.4]})
-add_shard(8, [5.8, 16.8, 5.8], [10.2, 21.8, 10.2],
-          {"angle": 45, "axis": "y", "origin": [8.0, 19.3, 8.0]})
-add_shard(9, [7.0, 21.0, 7.0], [9.0, 27.0, 9.0],
-          {"angle": 45, "axis": "y", "origin": [8.0, 22.0, 8.0]})
-add_shard(1, [5.7, 5.0, 5.7], [10.3, 6.0, 10.3], None)
-add_shard(1, [5.8, 8.8, 5.8], [10.2, 9.8, 10.2],
-          {"angle": 45, "axis": "y", "origin": [8.0, 9.3, 8.0]})
+elements = [
+    # Long, narrow shaft: 1.8 pixels thick instead of a large central cube.
+    cube([7.1, 0.0, 7.1], [8.9, 14.2, 8.9], (0, 14, 2, 14)),
+    # Grip and two thin metal collars.
+    cube([6.7, 2.2, 6.7], [9.3, 5.2, 9.3], (16, 14, 2, 3)),
+    cube([6.35, 4.6, 6.35], [9.65, 5.2, 9.65], (22, 14, 3, 1)),
+    cube([6.5, 0.0, 6.5], [9.5, 1.0, 9.5], (22, 16, 3, 1)),
+    # Compact head housing with a distinct central crystal.
+    cube([5.0, 13.0, 5.0], [11.0, 16.8, 11.0], (0, 0, 6, 4)),
+    cube([6.4, 15.0, 6.4], [9.6, 21.0, 9.6], (0, 4, 3, 6),
+         {"angle": 45, "axis": "y", "origin": [8.0, 18.0, 8.0]}),
+    # Four short sharpened fins point outward from the crystal, not thick blocks.
+    cube([2.8, 14.0, 7.35], [6.7, 15.5, 8.65], (0, 11, 4, 2),
+         {"angle": -25, "axis": "y", "origin": [4.8, 14.75, 8.0]}),
+    cube([9.3, 14.0, 7.35], [13.2, 15.5, 8.65], (4, 11, 4, 2),
+         {"angle": 25, "axis": "y", "origin": [11.2, 14.75, 8.0]}),
+    cube([7.35, 14.0, 2.8], [8.65, 15.5, 6.7], (8, 11, 2, 2),
+         {"angle": 25, "axis": "x", "origin": [8.0, 14.75, 4.8]}),
+    cube([7.35, 14.0, 9.3], [8.65, 15.5, 13.2], (10, 11, 2, 2),
+         {"angle": -25, "axis": "x", "origin": [8.0, 14.75, 11.2]}),
+    # A thin upper spike completes the silhouette.
+    cube([7.25, 18.0, 7.25], [8.75, 23.0, 8.75], (26, 14, 2, 5),
+         {"angle": 45, "axis": "y", "origin": [8.0, 20.5, 8.0]}),
+]
+
+model = {
+    "parent": "minecraft:item/handheld",
+    "textures": {"layer0": "riftlord:item/rift_staff"},
+    "display": display,
+    "elements": elements,
+}
 model_path.write_text(json.dumps(model, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-# Fail fast if any requested edit was skipped.
+
+# Purpose-built 32x32 pixel atlas: bright crimson crystal, visible gold collars,
+# and dark steel shaft. This replaces the tiny old 16x16 icon stretched over
+# the surfaces of every cuboid, which made the whole item read as a purple block.
+staff_texture = Path("src/main/resources/assets/riftlord/textures/item/rift_staff.png")
+staff_texture.parent.mkdir(parents=True, exist_ok=True)
+atlas = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+draw = ImageDraw.Draw(atlas)
+
+dark = (24, 16, 24, 255)
+steel = (54, 43, 52, 255)
+steel_hi = (105, 75, 76, 255)
+gold = (225, 174, 76, 255)
+gold_hi = (255, 220, 132, 255)
+red = (168, 12, 45, 255)
+red_hi = (255, 48, 86, 255)
+red_hot = (255, 146, 160, 255)
+violet = (108, 48, 142, 255)
+
+# Four narrow shaft strips, each 2x14 pixels, separately UV-mapped.
+for x0 in (0, 2, 4, 6):
+    draw.rectangle((x0, 14, x0 + 1, 27), fill=dark)
+    draw.line((x0, 14, x0, 27), fill=steel_hi)
+    draw.point((x0 + 1, 16), fill=red)
+    draw.point((x0 + 1, 17), fill=red_hi)
+    draw.line((x0, 19, x0 + 1, 19), fill=gold)
+    draw.line((x0, 24, x0 + 1, 24), fill=gold_hi)
+    draw.line((x0, 27, x0 + 1, 27), fill=steel_hi)
+
+# Small gold caps and fittings.
+for rect in [(16, 14, 17, 16), (22, 14, 24, 14), (22, 16, 24, 16)]:
+    draw.rectangle(rect, fill=gold)
+draw.point((17, 15), fill=gold_hi)
+draw.point((23, 15), fill=red_hi)
+
+# Four 6x4 head-face atlas panels.
+for index, x0 in enumerate((0, 6, 12, 18)):
+    draw.rectangle((x0, 0, x0 + 5, 3), fill=dark)
+    draw.rectangle((x0, 0, x0 + 5, 0), fill=gold)
+    draw.rectangle((x0 + 1, 1, x0 + 4, 2), fill=red if index % 2 == 0 else steel)
+    draw.line((x0 + 2, 1, x0 + 2, 2), fill=red_hi)
+    draw.point((x0 + 3, 1), fill=gold_hi)
+# Top and underside faces for the head.
+draw.rectangle((24, 0, 29, 5), fill=dark)
+draw.polygon([(26, 0), (29, 2), (28, 5), (25, 5), (24, 2)], fill=red)
+draw.polygon([(26, 1), (28, 2), (27, 4), (25, 4)], fill=red_hi)
+draw.point((26, 2), fill=red_hot)
+draw.rectangle((24, 6, 29, 11), fill=steel)
+draw.rectangle((25, 7, 28, 10), fill=dark)
+draw.point((26, 8), fill=violet)
+
+# Four gem-side panels plus a bright top facet.
+for index, x0 in enumerate((0, 3, 6, 9)):
+    draw.rectangle((x0, 4, x0 + 2, 9), fill=red)
+    draw.line((x0, 4, x0, 9), fill=red_hi)
+    draw.line((x0 + 1, 5, x0 + 1, 8), fill=red_hot if index == 0 else gold)
+draw.rectangle((12, 4, 14, 6), fill=red_hi)
+draw.point((13, 5), fill=red_hot)
+draw.rectangle((15, 4, 17, 6), fill=dark)
+draw.point((16, 5), fill=gold_hi)
+
+# Fin/spike UV panels.
+for x0 in (0, 4, 8, 10):
+    draw.rectangle((x0, 11, x0 + (3 if x0 < 8 else 1), 12), fill=steel)
+    draw.line((x0, 11, x0 + (3 if x0 < 8 else 1), 11), fill=red_hi)
+    draw.point((x0, 12), fill=gold)
+atlas.save(staff_texture)
+
+
+# Increase the actual impact radius of each falling energy lance and apply
+# damage to a horizontal circular area around its landing point.
+staff_source = staff_path.read_text(encoding="utf-8")
+staff_source = replace_once(
+    staff_source,
+    "    private static final double CROSS_REACH = 160.0;",
+    "    private static final double CROSS_REACH = 160.0;\n    private static final double IMPACT_RADIUS = 4.5;",
+    "staff impact radius constant",
+)
+old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
+                    new net.minecraft.world.phys.AABB(target, target).inflate(2.5),
+                    entity -> isTarget(storm.owner, entity))) {
+                entity.invulnerableTime = 0;
+                entity.hurt(storm.level.damageSources().indirectMagic(storm.owner, storm.owner), 12.0f);
+            }"""
+new_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
+                    new net.minecraft.world.phys.AABB(target.x - IMPACT_RADIUS, target.y - 1.0, target.z - IMPACT_RADIUS,
+                            target.x + IMPACT_RADIUS, target.y + 5.0, target.z + IMPACT_RADIUS),
+                    entity -> {
+                        if (!isTarget(storm.owner, entity)) return false;
+                        double dx = entity.getX() - target.x;
+                        double dz = entity.getZ() - target.z;
+                        double dy = entity.getY(0.5) - target.y;
+                        return dx * dx + dz * dz <= IMPACT_RADIUS * IMPACT_RADIUS && Math.abs(dy) <= 5.0;
+                    })) {
+                entity.invulnerableTime = 0;
+                entity.hurt(storm.level.damageSources().indirectMagic(storm.owner, storm.owner), 12.0f);
+                entity.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.GLOWING, 30, 0, true, false));
+            }
+            // A visible scarlet ground ring marks the full damage radius.
+            for (int i = 0; i < 32; i++) {
+                double angle = i * Math.PI * 2.0 / 32.0;
+                double x = target.x + Math.cos(angle) * IMPACT_RADIUS;
+                double z = target.z + Math.sin(angle) * IMPACT_RADIUS;
+                storm.level.sendParticles(CrimsonDimension.scarletDust(1.25f), x, target.y + 0.12, z,
+                        1, 0.02, 0.03, 0.02, 0.004);
+            }"""
+staff_source = replace_once(staff_source, old_impact, new_impact, "staff area impact damage")
+staff_path.write_text(staff_source, encoding="utf-8")
+
+
+# Fail fast if a requested visual/combat change was skipped.
 assert "BlockStateProperties.WATERLOGGED" in abilities
 assert "Math.abs(t) <= 0.80" in abilities
-assert "surfacePoint(storm, victim.getX(), victim.getZ())" in staff
-assert "new Vec3(target.x, storm.portal.y - 1.5, target.z)" in staff
+assert "surfacePoint(storm, victim.getX(), victim.getZ())" in staff_source
+assert "new Vec3(target.x, storm.portal.y - 1.5, target.z)" in staff_source
+assert "IMPACT_RADIUS = 4.5" in staff_source
 assert "diagonalA" in storm and "tip.add(0.0, -0.10, 0.0)" in storm
-assert "forearm_ridge" in armor and "sternum_guard" in armor
-assert len(model["elements"]) >= 20
-print("Rift Lord combat, X-rift, armor and staff model updates applied.")
+assert len(model["elements"]) == 11
+assert staff_texture.exists()
+print("Rift Lord combat, X-rift, vertical lances, slim staff model and impact area applied; original armor restored.")
