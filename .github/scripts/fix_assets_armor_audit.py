@@ -473,7 +473,7 @@ for facing, rotation in expected_rotations.items():
 checks = {
     "RiftLord.java": ["RIFT_STALKER = ENTITY_TYPES.register", "e.put(RIFT_STALKER.get(),", "RIFT_STALKER_SPAWN_EGG", "out.accept(RIFT_STALKER_SPAWN_EGG.get())"],
     "Client.java": ["StalkerRenderer::new", "StalkerModel.LAYER"],
-    "RiftMobClientModels.java": ["poseStack.scale(0.84F, 0.84F, 0.84F)", "PartPose.offset(0.0F, -4.0F, 0.0F)", "PartPose.offset(0.0F, 5.0F, 0.0F")],
+    "RiftMobClientModels.java": ["poseStack.scale(0.84F, 0.84F, 0.84F)", "PartPose.offset(0.0F, -4.0F, 0.0F)", "PartPose.offset(0.0F, 5.0F, 0.0F)"],
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F"],
     "RiftMobs.java": ["LIFETIME_MIN_TICKS = 4 * 60 * 20", "remainingLifetime <= 0", "removeWhenFarAway"],
     "RiftKunaiManager.java": ["targetY = origin.getY()", "COOLDOWN_UNTIL.put(id, now + 100L)"],
