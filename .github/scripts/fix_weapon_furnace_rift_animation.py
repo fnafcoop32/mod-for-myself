@@ -643,7 +643,7 @@ write_json(ITEMS / "rift_core.png.mcmeta", {
 # ---------------------------------------------------------------------------
 # Client rift and item sanity: a broken/unrendered sky rift is a build error.
 # ---------------------------------------------------------------------------
-if "StormClient::render" not in client:
+if "StormClient.render(event)" not in client:
     raise SystemExit("The staff sky-rift renderer is not registered.")
 if "RenderLevelStageEvent event) -> StormClient.render(event)" not in client:
     raise SystemExit("Missing staff rift RenderLevelStageEvent listener.")
