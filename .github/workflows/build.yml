@@ -17,17 +17,20 @@ jobs:
           rm -rf src
           unzip -q riftlord_src.zip
           test -f src/main/java/com/example/riftlord/RiftMonster.java
-      - name: Inspect intro integration points
+      - name: Inspect intro rendering integration points
         shell: bash
         run: |
-          echo '--- JAVA FILES ---'
-          find src/main/java/com/example/riftlord -maxdepth 1 -type f -printf '%f\n' | sort
-          echo '--- RiftLord.java ---'
-          sed -n '1,240p' src/main/java/com/example/riftlord/RiftLord.java
-          echo '--- Client.java ---'
-          sed -n '1,300p' src/main/java/com/example/riftlord/Client.java
-          echo '--- EVENT AND NETWORK PATTERNS ---'
-          grep -R -n -E 'RegisterPayload|PlayerLoggedIn|ClientTickEvent|ComputeCameraAngles|RenderPlayerEvent|PacketDistributor|SavedData|RenderGuiEvent' src/main/java/com/example/riftlord || true
+          echo '--- CLIENT INIT AND EVENTS ---'
+          sed -n '420,560p' src/main/java/com/example/riftlord/Client.java
+          echo '--- PHASE CLIENT ---'
+          sed -n '1,180p' src/main/java/com/example/riftlord/PhaseClient.java
+          echo '--- RIFT TEAR VISUAL ---'
+          sed -n '1,220p' src/main/java/com/example/riftlord/RiftTearVisual.java
+          echo '--- STORM CLIENT ---'
+          sed -n '1,220p' src/main/java/com/example/riftlord/StormClient.java
+          echo '--- PAYLOAD EXAMPLES ---'
+          sed -n '1,140p' src/main/java/com/example/riftlord/DomainFxPayload.java
+          sed -n '1,100p' src/main/java/com/example/riftlord/FxPayload.java
       - name: Install texture generator dependency
         run: python -m pip install --disable-pip-version-check Pillow
       - name: Apply Rift Lord upgrades
