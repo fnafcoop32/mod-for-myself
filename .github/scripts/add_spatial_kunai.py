@@ -399,7 +399,7 @@ final class RiftKunaiManager {
         if (level.addFreshEntity(projectile)) {
             FLIGHT_UNTIL.put(id, now + 100L);
             Abilities.playPose(player, 1);
-            level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW,
+            level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(),
                     SoundSource.PLAYERS, 0.55F, 1.45F);
         }
     }
