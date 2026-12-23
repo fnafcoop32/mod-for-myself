@@ -239,37 +239,38 @@ write_json(ASSETS / "models/item/rift_staff.json",
 # ---------------------------------------------------------------------------
 armor_path = JAVA / "BloodMonarchArmorLayer.java"
 armor = armor_path.read_text(encoding="utf-8")
-# Match each model-part assignment independently: the source archive may differ
-# in whitespace or prior default rotations, but these part names are stable.
-for part, position, rotation in (
-    ("leftShard", "-5.5F, -3.3F, -3.05F", "0.0F, 0.0F, -0.04F"),
-    ("rightShard", "5.5F, -3.3F, -3.05F", "0.0F, 0.0F, 0.04F"),
-    ("backShard", "0.0F, -4.6F, 2.85F", "0.04F, 0.0F, 0.0F"),
-):
-    armor, pos_count = re.subn(
-        rf"{part}\.setPos\([^)]*\);",
-        f"{part}.setPos({position});", armor, count=1
-    )
-    armor, rot_count = re.subn(
-        rf"{part}\.setRotation\([^)]*\);",
-        f"{part}.setRotation({rotation});", armor, count=1
-    )
-    if pos_count != 1 or rot_count != 1:
-        raise SystemExit(
-            f"{part} armor attachment assignments missing or duplicated "
-            f"(position={pos_count}, rotation={rot_count})."
-        )
+# Seat each decorative crystal directly in the corresponding model-space plate.
+# The clean source archive does not always contain per-frame setPos calls, so
+# set PartPose offsets on the model parts themselves.
+armor = replace_once(armor,
+    "PartPose.offset(-8.0F, -5.0F, -0.5F));",
+    "PartPose.offset(-5.3F, -4.5F, -2.45F));",
+    "left pauldron crystal model-space mount")
+armor = replace_once(armor,
+    "PartPose.offset(8.0F, -4.2F, 0.2F));",
+    "PartPose.offset(5.3F, -4.5F, -2.45F));",
+    "right pauldron crystal model-space mount")
+armor = replace_once(armor,
+    "PartPose.offset(0.0F, -7.2F, 4.4F));",
+    "PartPose.offset(0.0F, -4.6F, 2.35F));",
+    "back spine crystal model-space mount")
 # The emissive inlays follow the mounted crystals.
 armor = replace_once(armor,
     ".texOffs(40, 0).addBox(-8.2F, -5.5F, -1.38F, 0.45F, 1.8F, 0.25F)",
-    ".texOffs(40, 0).addBox(-5.85F, -6.0F, -3.92F, 0.45F, 1.8F, 0.25F)",
+    ".texOffs(40, 0).addBox(-5.65F, -5.8F, -3.32F, 0.45F, 1.8F, 0.25F)",
     "left shoulder crystal emissive inlay")
 armor = replace_once(armor,
     ".texOffs(48, 0).addBox(7.75F, -4.7F, -0.68F, 0.45F, 1.8F, 0.25F)",
-    ".texOffs(48, 0).addBox(5.40F, -6.0F, -3.92F, 0.45F, 1.8F, 0.25F)",
+    ".texOffs(48, 0).addBox(5.20F, -5.8F, -3.32F, 0.45F, 1.8F, 0.25F)",
     "right shoulder crystal emissive inlay")
 if "anchor.translateAndRotate(poseStack)" not in armor:
     raise SystemExit("Armor torso/head/limb anchors were not installed before crystal mounting.")
+if "PartPose.offset(-5.3F, -4.5F, -2.45F)" not in armor:
+    raise SystemExit("Left shoulder crystal was not attached to the pauldron.")
+if "PartPose.offset(5.3F, -4.5F, -2.45F)" not in armor:
+    raise SystemExit("Right shoulder crystal was not attached to the pauldron.")
+if "PartPose.offset(0.0F, -4.6F, 2.35F)" not in armor:
+    raise SystemExit("Back crystal was not attached to the spine.")
 armor_path.write_text(armor, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
