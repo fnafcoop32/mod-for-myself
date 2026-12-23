@@ -36,7 +36,8 @@ checks = {
         "stayTicks < MIN_RIFT_STAY",
     ],
     "RiftKunaiProjectile.java": [
-        "anchorTicks = 60",\n        "tickCount > 200",
+        "anchorTicks = 60",
+        "tickCount > 200",
         "spawnFlightEffects",
         "ParticleTypes.REVERSE_PORTAL",
     ],
