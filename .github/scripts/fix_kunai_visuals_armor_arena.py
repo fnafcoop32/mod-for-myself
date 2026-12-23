@@ -346,6 +346,7 @@ client_path.write_text(client, encoding="utf-8")
 # ---------------------------------------------------------------------------
 projectile_path = JAVA / "RiftKunaiProjectile.java"
 projectile = projectile_path.read_text(encoding="utf-8")
+projectile = projectile.replace("package com.example.riftlord;\\n", "package com.example.riftlord;\\n\\nimport net.minecraft.core.particles.ParticleTypes;\\n", 1)
 start = projectile.index("    @Override public void tick() {")
 end = projectile.index("\n    @Override protected void onHit(HitResult result)", start)
 new_tick = r'''    @Override public void tick() {
