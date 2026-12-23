@@ -471,14 +471,13 @@ staff_source = replace_once(
     "    private static final double TARGET_RADIUS = 36.0;",
     "staff target disk radius",
 )
-beam_loop = "for (int i = 0; i < 3; i++)"
-if staff_source.count(beam_loop) == 1:
-    staff_source = staff_source.replace(beam_loop, "for (int i = 0; i < 5; i++)", 1)
-else:
-    marker = staff_source.rfind("new StormFxPayload(true")
-    context = staff_source[max(0, marker - 2200):marker + 500] if marker >= 0 else staff_source[:3200]
-    print("STAFF_BEAM_LOOP_DEBUG_BEGIN\\n" + context + "\\nSTAFF_BEAM_LOOP_DEBUG_END")
-    raise SystemExit(f"staff beam loop anchor mismatch: expected one count-three loop, found {staff_source.count(beam_loop)}.")
+beam_loop = "for (int volley = 0; volley < 3; volley++)"
+if staff_source.count(beam_loop) != 1:
+    raise SystemExit(f"staff beam volley loop: expected one count-three loop, found {staff_source.count(beam_loop)}.")
+staff_source = staff_source.replace(
+    beam_loop, "for (int volley = 0; volley < 5; volley++)", 1)
+staff_source = staff_source.replace(
+    "Three energy lances per pulse", "Five energy lances per pulse", 1)
 old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
                     new net.minecraft.world.phys.AABB(target, target).inflate(2.5),
                     entity -> isTarget(storm.owner, entity))) {
