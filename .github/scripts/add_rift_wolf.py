@@ -72,8 +72,11 @@ final class RiftWolf extends TamableAnimal {
         return getFirstPassenger() instanceof Player player ? player : null;
     }
 
-    @Override public double getPassengersRidingOffset() {
-        return 1.48;
+    @Override protected Vec3 getPassengerAttachmentPoint(
+            net.minecraft.world.entity.Entity passenger,
+            net.minecraft.world.entity.EntityDimensions dimensions,
+            float scaleFactor) {
+        return new Vec3(0.0, 1.52 * scaleFactor, 0.02);
     }
 
     @Override public void travel(Vec3 travelVector) {
