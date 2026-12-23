@@ -193,6 +193,11 @@ if "ScytheRiftPayload.TYPE" not in lord:
         line_end = len(lord)
     insertion = "\n            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));"
     lord = lord[:line_end] + insertion + lord[line_end:]
+use_payload_handler = "net.playToServer(UsePayload.TYPE, UsePayload.CODEC, (payload, ctx) -> Abilities.use(ctx.player(), payload.ability()));"
+if lord.count(use_payload_handler) != 1:
+    raise SystemExit(f"Could not uniquely locate UsePayload handler for safe server scheduling: {lord.count(use_payload_handler)}")
+lord = lord.replace(use_payload_handler,
+    "net.playToServer(UsePayload.TYPE, UsePayload.CODEC, (payload, ctx) -> ctx.enqueueWork(() -> Abilities.use(ctx.player(), payload.ability())));", 1)
 lord_path.write_text(lord, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
@@ -325,7 +330,7 @@ abilities = replace_once(
         if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
                 || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
         // The slash is a charged attack, just like a fully recovered vanilla sword swing.
-        if (player.getAttackStrengthScale(0.5F) < 0.999F) return;
+        // Client enforces the full sword-indicator charge before sending the request.
         long now = level.getGameTime();
         if (now < SCYTHE_SLASH_READY.getOrDefault(player.getUUID(), 0L)) return;
         SCYTHE_SLASH_READY.put(player.getUUID(), now + 9L);
@@ -832,11 +837,16 @@ if "case 7 -> {" not in pose_block:
 client = replace_once(
     client,
     """        NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
-    """        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickEmpty e) -> {
-            if (e.getItemStack().is(RiftLord.RIFT_SCYTHE.get())
-                    && e.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND\n                     && e.getEntity().getAttackStrengthScale(0.0F) >= 0.999F) {
-                PacketDistributor.sendToServer(new UsePayload(10));\n                 e.getEntity().resetAttackStrengthTicker();
-            }
+    """        // Intercept the attack mapping before vanilla processes the swing and resets charge.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered e) -> {
+            if (!e.isAttack() || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+            if (minecraft.player == null || minecraft.hitResult == null) return;
+            if (minecraft.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) return;
+            if (!minecraft.player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+            if (minecraft.player.getAttackStrengthScale(0.0F) < 0.999F) return;
+            PacketDistributor.sendToServer(new UsePayload(10));
+            minecraft.player.resetAttackStrengthTicker();
         });
         NeoForge.EVENT_BUS.addListener(SlashFx::render);""",
     "scythe air click handler"
@@ -1435,60 +1445,249 @@ for piece in ("helmet", "chestplate", "leggings", "boots"):
         "textures": {"layer0": f"riftlord:item/abyssal_{piece}"}
     })
 
-# Give the new set its own 128x128 3D geometry atlases, matching the Blood Monarch resolution
-# Blood Monarch. Recolor its layered plate map and glowing runes to cold steel/teal.
-def recolor_abyssal_geometry(source: Path, destination: Path, glow: bool = False):
-    image = Image.open(source).convert("RGBA")
-    pixels = []
-    for r, g, b, a in image.getdata():
-        if a == 0:
-            pixels.append((0, 0, 0, 0))
+# Abyssal is a completely independent armor model. Every shell is rendered relative
+# to the matching vanilla player bone (head/body/arm/leg), so animated limbs carry
+# their armor with them instead of leaving shoulder, glove or shin pieces hovering.
+def make_abyssal_atlas(path: Path, glow: bool = False):
+    rng = random.Random(919 if glow else 451)
+    image = Image.new("RGBA", (128, 128), (0, 0, 0, 0) if glow else (7, 4, 13, 255))
+    d = ImageDraw.Draw(image)
+    palette = [(8, 5, 15, 255), (14, 8, 24, 255), (22, 12, 36, 255),
+               (31, 16, 49, 255), (43, 21, 65, 255), (57, 28, 83, 255)]
+    edge = [(24, 11, 40, 255), (49, 23, 76, 255), (77, 36, 117, 255)]
+    for ty in range(0, 128, 16):
+        for tx in range(0, 128, 16):
+            if glow:
+                d.rectangle((tx, ty, tx + 15, ty + 15), fill=(20, 5, 36, 255))
+                d.rectangle((tx + 2, ty + 2, tx + 13, ty + 13), outline=(81, 26, 132, 255))
+                d.line((tx + 3, ty + 12, tx + 8, ty + 3, tx + 12, ty + 12),
+                       fill=(185, 87, 255, 255), width=2)
+                d.line((tx + 7, ty + 11, tx + 8, ty + 6), fill=(236, 190, 255, 255), width=1)
+                d.point((tx + 8, ty + 8), fill=(255, 228, 255, 255))
+            else:
+                base = palette[rng.randrange(len(palette))]
+                d.rectangle((tx, ty, tx + 15, ty + 15), fill=base)
+                d.line((tx, ty, tx + 15, ty), fill=edge[rng.randrange(len(edge))], width=1)
+                d.line((tx, ty, tx, ty + 15), fill=(17, 8, 28, 255), width=1)
+                d.line((tx + 14, ty + 2, tx + 14, ty + 14), fill=(72, 35, 101, 255), width=1)
+                d.polygon([(tx + 2, ty + 4), (tx + 7, ty + 2), (tx + 11, ty + 7),
+                           (tx + 6, ty + 9)], fill=(rng.randrange(18, 36), 9, rng.randrange(32, 58), 255))
+                d.line((tx + 3, ty + 12, tx + 7, ty + 10, tx + 12, ty + 13),
+                       fill=(87, 42, 130, 255), width=1)
+                if rng.random() < 0.72:
+                    px, py = tx + rng.randrange(3, 14), ty + rng.randrange(3, 14)
+                    d.point((px, py), fill=(119, 62, 169, 255))
+                if rng.random() < 0.45:
+                    d.line((tx + 4, ty + 2, tx + 9, ty + 5), fill=(105, 50, 151, 255), width=1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+
+def recolor_abyssal_item_layer(path: Path):
+    image = Image.open(path).convert("RGBA")
+    mapped = []
+    for r, g, b, alpha in image.getdata():
+        if alpha == 0:
+            mapped.append((0, 0, 0, 0))
             continue
-        lum = max(r, g, b) if glow else int((r * 0.30 + g * 0.56 + b * 0.14))
-        if glow:
-            level = max(0.25, lum / 255.0)
-            pixels.append((int(26 * level), int(150 + 105 * level), int(165 + 90 * level), a))
-        elif lum < 28:
-            pixels.append((5, 9, 17, a))
-        elif lum < 62:
-            pixels.append((14, 23, 36, a))
+        lum = int(r * 0.30 + g * 0.52 + b * 0.18)
+        if lum < 30:
+            color = (5, 3, 10)
+        elif lum < 65:
+            color = (13, 7, 23)
         elif lum < 105:
-            pixels.append((29, 48, 65, a))
-        elif lum < 150:
-            pixels.append((55, 87, 105, a))
-        elif lum < 205:
-            pixels.append((104, 151, 167, a))
+            color = (27, 13, 45)
+        elif lum < 145:
+            color = (52, 23, 82)
+        elif lum < 190:
+            color = (103, 45, 154)
         else:
-            pixels.append((186, 226, 229, a))
-    image.putdata(pixels)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    image.save(destination)
+            color = (194, 123, 245)
+        mapped.append((*color, alpha))
+    image.putdata(mapped)
+    image.save(path)
 
-recolor_abyssal_geometry(
-    ASSETS / "textures/models/armor/blood_monarch_geometry.png",
-    ASSETS / "textures/models/armor/abyssal_geometry.png")
-recolor_abyssal_geometry(
-    ASSETS / "textures/models/armor/blood_monarch_geometry_glow.png",
-    ASSETS / "textures/models/armor/abyssal_geometry_glow.png", True)
+make_abyssal_atlas(ASSETS / "textures/models/armor/abyssal_geometry.png", False)
+make_abyssal_atlas(ASSETS / "textures/models/armor/abyssal_geometry_glow.png", True)
+recolor_abyssal_item_layer(ASSETS / "textures/models/armor/abyssal_layer_1.png")
+recolor_abyssal_item_layer(ASSETS / "textures/models/armor/abyssal_layer_2.png")
 
-# Keep the real 3D plate/pauldron/helmet/shard geometry, but bind it to the
-# Abyssal material and its own high-resolution atlases.
-blood_layer = (JAVA / "BloodMonarchArmorLayer.java").read_text(encoding="utf-8")
-abyssal_layer = blood_layer.replace("BloodMonarchArmorLayer", "AbyssalArmorLayer")
-abyssal_layer = abyssal_layer.replace("blood_monarch_geometry", "abyssal_geometry")
-abyssal_layer = abyssal_layer.replace("RiftLord.HELMET.get()", "RiftLord.ABYSSAL_HELMET.get()")
-abyssal_layer = abyssal_layer.replace("RiftLord.ARMOR", "RiftLord.ABYSSAL_ARMOR")
-# Additional jagged back fins make the Abyssal silhouette distinct from Monarch.
-fin_anchor = """        // Layered breastplate, central reliquary frame and segmented abdominal armor."""
-fin_parts = """        body.addOrReplaceChild("abyssal_back_fins", CubeListBuilder.create()
-                .texOffs(0, 55).addBox(-1.0F, -10.0F, 2.35F, 2.0F, 6.0F, 0.8F)
-                .texOffs(8, 55).addBox(-5.2F, -7.0F, 2.15F, 1.4F, 4.5F, 0.8F)
-                .texOffs(16, 55).addBox(3.8F, -7.0F, 2.15F, 1.4F, 4.5F, 0.8F), PartPose.ZERO);
-        // Layered breastplate, central reliquary frame and segmented abdominal armor."""
-if abyssal_layer.count(fin_anchor) != 1:
-    raise SystemExit("Abyssal 3D back fin insertion point was not found.")
-abyssal_layer = abyssal_layer.replace(fin_anchor, fin_parts, 1)
+abyssal_layer = r'''package com.example.riftlord;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.RenderLayer;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+
+final class AbyssalArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+    private static final ResourceLocation ARMOR_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "textures/models/armor/abyssal_geometry.png");
+    private static final ResourceLocation GLOW_TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "textures/models/armor/abyssal_geometry_glow.png");
+
+    private final ModelPart headBase, headGlow;
+    private final ModelPart bodyBase, bodyGlow;
+    private final ModelPart armBase, armGlow;
+    private final ModelPart legBase, legGlow;
+    private final ModelPart bootBase, bootGlow;
+
+    AbyssalArmorLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
+        super(parent);
+        ModelPart root = createGeometry().bakeRoot();
+        headBase = root.getChild("head_base");
+        headGlow = root.getChild("head_glow");
+        bodyBase = root.getChild("body_base");
+        bodyGlow = root.getChild("body_glow");
+        armBase = root.getChild("arm_base");
+        armGlow = root.getChild("arm_glow");
+        legBase = root.getChild("leg_base");
+        legGlow = root.getChild("leg_glow");
+        bootBase = root.getChild("boot_base");
+        bootGlow = root.getChild("boot_glow");
+    }
+
+    private static LayerDefinition createGeometry() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+
+        root.addOrReplaceChild("head_base", CubeListBuilder.create()
+                .texOffs(0, 0).addBox(-4.25F, -8.25F, -4.25F, 8.5F, 8.5F, 8.5F,
+                        new CubeDeformation(0.38F))
+                .texOffs(32, 0).addBox(-3.75F, -3.55F, -4.82F, 7.5F, 3.3F, 1.0F)
+                .texOffs(50, 0).addBox(-4.45F, -7.5F, -3.7F, 1.35F, 4.7F, 4.8F)
+                .texOffs(64, 0).addBox(3.1F, -7.5F, -3.7F, 1.35F, 4.7F, 4.8F)
+                .texOffs(80, 0).addBox(-3.5F, -0.8F, -3.9F, 7.0F, 1.15F, 4.9F),
+                PartPose.ZERO);
+        root.addOrReplaceChild("head_glow", CubeListBuilder.create()
+                .texOffs(0, 96).addBox(-3.1F, -4.35F, -4.98F, 6.2F, 0.38F, 0.12F)
+                .texOffs(16, 96).addBox(-0.48F, -7.9F, -4.96F, 0.96F, 2.35F, 0.12F)
+                .texOffs(24, 96).addBox(-0.72F, -12.0F, -0.78F, 1.44F, 3.95F, 1.56F)
+                .texOffs(32, 96).addBox(-4.55F, -5.2F, -1.0F, 0.16F, 2.3F, 2.0F)
+                .texOffs(36, 96).addBox(4.39F, -5.2F, -1.0F, 0.16F, 2.3F, 2.0F),
+                PartPose.ZERO);
+
+        root.addOrReplaceChild("body_base", CubeListBuilder.create()
+                .texOffs(0, 24).addBox(-4.35F, -11.8F, -2.55F, 8.7F, 7.1F, 5.1F,
+                        new CubeDeformation(0.34F))
+                .texOffs(32, 24).addBox(-3.85F, -4.85F, -2.58F, 7.7F, 4.3F, 5.05F,
+                        new CubeDeformation(0.22F))
+                .texOffs(56, 24).addBox(-4.0F, -1.75F, -2.45F, 8.0F, 1.8F, 4.9F)
+                .texOffs(80, 24).addBox(-1.0F, -11.3F, 2.05F, 2.0F, 9.0F, 1.25F)
+                .texOffs(96, 24).addBox(-4.7F, -10.8F, 1.65F, 1.15F, 5.6F, 1.25F)
+                .texOffs(108, 24).addBox(3.55F, -10.8F, 1.65F, 1.15F, 5.6F, 1.25F),
+                PartPose.ZERO);
+        PartDefinition chestCore = root.addOrReplaceChild("body_glow", CubeListBuilder.create()
+                .texOffs(0, 112).addBox(-0.95F, -1.25F, -0.30F, 1.9F, 2.5F, 0.6F)
+                .texOffs(16, 112).addBox(-3.2F, -8.45F, -2.96F, 0.22F, 3.0F, 0.12F)
+                .texOffs(20, 112).addBox(2.98F, -8.45F, -2.96F, 0.22F, 3.0F, 0.12F)
+                .texOffs(24, 112).addBox(-2.0F, -3.6F, -2.92F, 4.0F, 0.24F, 0.12F),
+                PartPose.ZERO);
+        chestCore.addOrReplaceChild("heart_diamond", CubeListBuilder.create()
+                .texOffs(32, 112).addBox(-1.15F, -1.15F, -0.25F, 2.3F, 2.3F, 0.5F),
+                PartPose.offsetAndRotation(0.0F, -7.15F, -2.98F, 0.0F, 0.0F, 0.7853982F));
+
+        root.addOrReplaceChild("arm_base", CubeListBuilder.create()
+                .texOffs(0, 40).addBox(-2.35F, -2.2F, -2.35F, 4.7F, 12.35F, 4.7F,
+                        new CubeDeformation(0.22F))
+                .texOffs(32, 40).addBox(-3.0F, -2.7F, -2.8F, 6.0F, 3.55F, 5.6F,
+                        new CubeDeformation(0.18F))
+                .texOffs(56, 40).addBox(-2.65F, 5.5F, -2.75F, 5.3F, 4.2F, 5.5F,
+                        new CubeDeformation(0.18F))
+                .texOffs(80, 40).addBox(-3.0F, -1.9F, 1.75F, 1.0F, 4.8F, 1.3F)
+                .texOffs(88, 40).addBox(2.0F, -1.9F, 1.75F, 1.0F, 4.8F, 1.3F),
+                PartPose.ZERO);
+        root.addOrReplaceChild("arm_glow", CubeListBuilder.create()
+                .texOffs(0, 120).addBox(-0.15F, 6.2F, -2.99F, 0.3F, 2.4F, 0.12F)
+                .texOffs(8, 120).addBox(-2.3F, -1.9F, -2.99F, 4.6F, 0.22F, 0.12F)
+                .texOffs(24, 120).addBox(-2.5F, 8.2F, -2.99F, 5.0F, 0.22F, 0.12F),
+                PartPose.ZERO);
+
+        root.addOrReplaceChild("leg_base", CubeListBuilder.create()
+                .texOffs(0, 56).addBox(-2.3F, -0.1F, -2.35F, 4.6F, 12.2F, 4.7F,
+                        new CubeDeformation(0.20F))
+                .texOffs(32, 56).addBox(-2.7F, 0.1F, -2.75F, 5.4F, 3.7F, 5.45F,
+                        new CubeDeformation(0.16F))
+                .texOffs(56, 56).addBox(-2.6F, 4.1F, -2.75F, 5.2F, 2.45F, 5.4F,
+                        new CubeDeformation(0.16F))
+                .texOffs(80, 56).addBox(-2.45F, 6.6F, -2.65F, 4.9F, 5.25F, 5.25F,
+                        new CubeDeformation(0.15F)),
+                PartPose.ZERO);
+        root.addOrReplaceChild("leg_glow", CubeListBuilder.create()
+                .texOffs(0, 128).addBox(-0.12F, 7.1F, -2.96F, 0.24F, 4.3F, 0.12F)
+                .texOffs(8, 128).addBox(-2.15F, 4.9F, -2.98F, 4.3F, 0.22F, 0.12F),
+                PartPose.ZERO);
+
+        root.addOrReplaceChild("boot_base", CubeListBuilder.create()
+                .texOffs(0, 72).addBox(-2.5F, 7.25F, -2.8F, 5.0F, 4.75F, 5.8F,
+                        new CubeDeformation(0.22F))
+                .texOffs(32, 72).addBox(-2.75F, 9.0F, -3.3F, 5.5F, 3.0F, 2.0F,
+                        new CubeDeformation(0.14F))
+                .texOffs(56, 72).addBox(-2.55F, 7.6F, 1.75F, 5.1F, 3.1F, 1.2F),
+                PartPose.ZERO);
+        root.addOrReplaceChild("boot_glow", CubeListBuilder.create()
+                .texOffs(0, 136).addBox(-2.15F, 8.3F, -3.04F, 4.3F, 0.22F, 0.12F)
+                .texOffs(16, 136).addBox(-0.13F, 9.1F, -3.05F, 0.26F, 2.4F, 0.12F),
+                PartPose.ZERO);
+
+        return LayerDefinition.create(mesh, 128, 128);
+    }
+
+    private static void renderAttached(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                                       ModelPart anchor, ModelPart base, ModelPart glow) {
+        poseStack.pushPose();
+        anchor.translateAndRotate(poseStack);
+        base.render(poseStack, buffers.getBuffer(RenderType.entityCutoutNoCull(ARMOR_TEXTURE)),
+                packedLight, OverlayTexture.NO_OVERLAY);
+        glow.render(poseStack, buffers.getBuffer(RenderType.eyes(GLOW_TEXTURE)),
+                packedLight, OverlayTexture.NO_OVERLAY);
+        poseStack.popPose();
+    }
+
+    @Override
+    public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                       AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
+                       float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+        PlayerModel<AbstractClientPlayer> model = getParentModel();
+        if (player.getItemBySlot(EquipmentSlot.HEAD).is(RiftLord.ABYSSAL_HELMET.get())) {
+            renderAttached(poseStack, buffers, packedLight, model.head, headBase, headGlow);
+        }
+        if (player.getItemBySlot(EquipmentSlot.CHEST).is(RiftLord.ABYSSAL_ARMOR.get(0).get())) {
+            renderAttached(poseStack, buffers, packedLight, model.body, bodyBase, bodyGlow);
+            renderAttached(poseStack, buffers, packedLight, model.rightArm, armBase, armGlow);
+            renderAttached(poseStack, buffers, packedLight, model.leftArm, armBase, armGlow);
+        }
+        if (player.getItemBySlot(EquipmentSlot.LEGS).is(RiftLord.ABYSSAL_ARMOR.get(1).get())) {
+            renderAttached(poseStack, buffers, packedLight, model.rightLeg, legBase, legGlow);
+            renderAttached(poseStack, buffers, packedLight, model.leftLeg, legBase, legGlow);
+        }
+        if (player.getItemBySlot(EquipmentSlot.FEET).is(RiftLord.ABYSSAL_ARMOR.get(2).get())) {
+            renderAttached(poseStack, buffers, packedLight, model.rightLeg, bootBase, bootGlow);
+            renderAttached(poseStack, buffers, packedLight, model.leftLeg, bootBase, bootGlow);
+        }
+    }
+
+    public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+                       net.minecraft.world.entity.Entity entity, float limbSwing, float limbSwingAmount,
+                       float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+        super.render(poseStack, buffers, packedLight, entity, limbSwing, limbSwingAmount,
+                partialTick, ageInTicks, netHeadYaw, headPitch);
+    }
+}
+'''
 (JAVA / "AbyssalArmorLayer.java").write_text(abyssal_layer, encoding="utf-8")
+
 
 client_path = JAVA / "Client.java"
 client = client_path.read_text(encoding="utf-8")
