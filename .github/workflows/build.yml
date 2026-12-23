@@ -69,6 +69,7 @@ jobs:
           python .github/scripts/customize_combat_staff_armor.py
           python .github/scripts/add_crimson_furnace_recipes.py
           python .github/scripts/add_spatial_kunai.py
+          python .github/scripts/fix_stalker_model_alignment.py
           python .github/scripts/fix_assets_armor_audit.py
           python .github/scripts/fix_kunai_clock.py
           python .github/scripts/final_build_validation.py
