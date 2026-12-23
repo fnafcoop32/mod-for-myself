@@ -471,12 +471,14 @@ staff_source = replace_once(
     "    private static final double TARGET_RADIUS = 36.0;",
     "staff target disk radius",
 )
-staff_source = replace_once(
-    staff_source,
-    "for (int i = 0; i < 3; i++)",
-    "for (int i = 0; i < 5; i++)",
-    "staff beams per pulse",
-)
+beam_loop = "for (int i = 0; i < 3; i++)"
+if staff_source.count(beam_loop) == 1:
+    staff_source = staff_source.replace(beam_loop, "for (int i = 0; i < 5; i++)", 1)
+else:
+    marker = staff_source.find("new StormFxPayload")
+    context = staff_source[max(0, marker - 1300):marker + 600] if marker >= 0 else staff_source[:2600]
+    print("STAFF_BEAM_LOOP_DEBUG_BEGIN\\n" + context + "\\nSTAFF_BEAM_LOOP_DEBUG_END")
+    raise SystemExit(f"staff beam loop anchor mismatch: expected one count-three loop, found {staff_source.count(beam_loop)}.")
 old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
                     new net.minecraft.world.phys.AABB(target, target).inflate(2.5),
                     entity -> isTarget(storm.owner, entity))) {
