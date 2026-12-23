@@ -1508,6 +1508,37 @@ def recolor_abyssal_item_layer(path: Path):
 
 make_abyssal_atlas(ASSETS / "textures/models/armor/abyssal_geometry.png", False)
 make_abyssal_atlas(ASSETS / "textures/models/armor/abyssal_geometry_glow.png", True)
+
+def make_abyssal_icon(path: Path, piece: str):
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    dark, plate, edge, glow = (8, 4, 15, 255), (40, 16, 62, 255), (112, 50, 158, 255), (226, 164, 255, 255)
+    if piece == "helmet":
+        d.polygon([(3, 5), (5, 2), (11, 2), (13, 5), (12, 12), (8, 15), (4, 12)], fill=plate)
+        d.line((4, 5, 12, 5), fill=edge, width=1)
+        d.rectangle((4, 7, 11, 9), fill=dark)
+        d.line((5, 8, 10, 8), fill=glow, width=1)
+        d.line((8, 1, 8, 5), fill=glow, width=1)
+    elif piece == "chestplate":
+        d.polygon([(4, 2), (7, 3), (9, 3), (12, 2), (15, 5), (12, 10), (11, 14), (5, 14), (4, 10), (1, 5)], fill=plate)
+        d.line((4, 4, 12, 4), fill=edge, width=1)
+        d.polygon([(8, 5), (11, 8), (8, 11), (5, 8)], fill=glow)
+        d.point((8, 8), fill=(255, 240, 255, 255))
+    elif piece == "leggings":
+        d.polygon([(3, 2), (7, 2), (7, 8), (6, 14), (3, 14), (2, 9)], fill=plate)
+        d.polygon([(9, 2), (13, 2), (14, 9), (13, 14), (10, 14), (9, 8)], fill=plate)
+        d.line((4, 4, 5, 11), fill=glow, width=1)
+        d.line((11, 4, 12, 11), fill=edge, width=1)
+    else:
+        d.polygon([(3, 3), (7, 3), (7, 10), (8, 12), (13, 12), (14, 14), (2, 14), (2, 12), (4, 10)], fill=plate)
+        d.line((4, 5, 6, 10), fill=edge, width=1)
+        d.line((5, 12, 12, 12), fill=glow, width=1)
+    d.point((8, 0), fill=glow)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+
+for piece in ("helmet", "chestplate", "leggings", "boots"):
+    make_abyssal_icon(ASSETS / f"textures/item/abyssal_{piece}.png", piece)
 recolor_abyssal_item_layer(ASSETS / "textures/models/armor/abyssal_layer_1.png")
 recolor_abyssal_item_layer(ASSETS / "textures/models/armor/abyssal_layer_2.png")
 
@@ -1625,8 +1656,8 @@ final class AbyssalArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                         new CubeDeformation(0.15F)),
                 PartPose.ZERO);
         root.addOrReplaceChild("leg_glow", CubeListBuilder.create()
-                .texOffs(0, 128).addBox(-0.12F, 7.1F, -2.96F, 0.24F, 4.3F, 0.12F)
-                .texOffs(8, 128).addBox(-2.15F, 4.9F, -2.98F, 4.3F, 0.22F, 0.12F),
+                .texOffs(0, 80).addBox(-0.12F, 7.1F, -2.96F, 0.24F, 4.3F, 0.12F)
+                .texOffs(8, 80).addBox(-2.15F, 4.9F, -2.98F, 4.3F, 0.22F, 0.12F),
                 PartPose.ZERO);
 
         root.addOrReplaceChild("boot_base", CubeListBuilder.create()
@@ -1637,8 +1668,8 @@ final class AbyssalArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                 .texOffs(56, 72).addBox(-2.55F, 7.6F, 1.75F, 5.1F, 3.1F, 1.2F),
                 PartPose.ZERO);
         root.addOrReplaceChild("boot_glow", CubeListBuilder.create()
-                .texOffs(0, 136).addBox(-2.15F, 8.3F, -3.04F, 4.3F, 0.22F, 0.12F)
-                .texOffs(16, 136).addBox(-0.13F, 9.1F, -3.05F, 0.26F, 2.4F, 0.12F),
+                .texOffs(0, 104).addBox(-2.15F, 8.3F, -3.04F, 4.3F, 0.22F, 0.12F)
+                .texOffs(16, 104).addBox(-0.13F, 9.1F, -3.05F, 0.26F, 2.4F, 0.12F),
                 PartPose.ZERO);
 
         return LayerDefinition.create(mesh, 128, 128);
@@ -1678,12 +1709,6 @@ final class AbyssalArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         }
     }
 
-    public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-                       net.minecraft.world.entity.Entity entity, float limbSwing, float limbSwingAmount,
-                       float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-        super.render(poseStack, buffers, packedLight, entity, limbSwing, limbSwingAmount,
-                partialTick, ageInTicks, netHeadYaw, headPitch);
-    }
 }
 '''
 (JAVA / "AbyssalArmorLayer.java").write_text(abyssal_layer, encoding="utf-8")
