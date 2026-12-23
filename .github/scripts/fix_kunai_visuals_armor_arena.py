@@ -247,11 +247,11 @@ for part, position, rotation in (
     ("backShard", "0.0F, -4.6F, 2.85F", "0.04F, 0.0F, 0.0F"),
 ):
     armor, pos_count = re.subn(
-        rf"{part}\\.setPos\\([^)]*\\);",
+        rf"{part}\.setPos\([^)]*\);",
         f"{part}.setPos({position});", armor, count=1
     )
     armor, rot_count = re.subn(
-        rf"{part}\\.setRotation\\([^)]*\\);",
+        rf"{part}\.setRotation\([^)]*\);",
         f"{part}.setRotation({rotation});", armor, count=1
     )
     if pos_count != 1 or rot_count != 1:
