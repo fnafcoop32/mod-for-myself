@@ -925,6 +925,8 @@ for x in (99, 107, 115, 123):
 sd.line((2, 110, 20, 126), fill=red, width=2)
 sd.line((24, 108, 42, 126), fill=plate_hi, width=2)
 
+skin.save(RES / "assets/riftlord/textures/entity/rift_stalker.png")
+
 
 # ---------------------------------------------------------------------------
 # Crafting and language.
