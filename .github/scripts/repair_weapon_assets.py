@@ -6,9 +6,9 @@ from PIL import Image, ImageDraw
 ROOT = Path("src/main/resources/assets/riftlord")
 MODELS = ROOT / "models/item"
 TEXTURES = ROOT / "textures/item"
-KUBE_ASSETS = Path("kubejs/assets/kubejs")
-KUBE_MODELS = KUBE_ASSETS / "models/item"
-KUBE_TEXTURES = KUBE_ASSETS / "textures/item"
+STAGE_ROOT = Path("build-assets/scythe")
+STAGE_MODELS = STAGE_ROOT / "models/item"
+STAGE_TEXTURES = STAGE_ROOT / "textures/item"
 MATERIALS = {
     "steel": (0.00, 0.20),
     "obsidian": (0.20, 0.40),
@@ -73,7 +73,7 @@ def make_atlas(name: str, target: Path) -> None:
             draw.line((mid, 5, mid + 2, 68, mid - 1, 123),
                       fill=(255, 241, 255, 235), width=2)
 
-    # Small identity marks make the three atlases distinguishable in Blockbench.
+    # Small identity marks make the three atlases distinguishable in native mesh.
     if name == "rift_staff":
         for y in (28, 62, 96):
             draw.line((66, y, 77, y - 8, 88, y + 5), fill=(255, 111, 163, 230), width=3)
@@ -351,12 +351,12 @@ for name in ("rift_staff", "rift_kunai"):
     remap_existing_obj(name)
     make_atlas(name, TEXTURES / f"{name}.png")
 
-# Generate the Blockbench scythe assets in KubeJS's resource namespace.
-KUBE_MODELS.mkdir(parents=True, exist_ok=True)
-KUBE_TEXTURES.mkdir(parents=True, exist_ok=True)
+# Generate the native mesh scythe assets in native's resource namespace.
+STAGE_MODELS.mkdir(parents=True, exist_ok=True)
+STAGE_TEXTURES.mkdir(parents=True, exist_ok=True)
 scythe_builder = make_scythe()
-scythe_builder.save(KUBE_MODELS)
-make_atlas("rift_scythe", KUBE_TEXTURES / "rift_scythe.png")
+scythe_builder.save(STAGE_MODELS)
+make_atlas("rift_scythe", STAGE_TEXTURES / "rift_scythe.png")
 scythe_display = {
     "thirdperson_righthand": {"rotation": [-90, 0, 0], "translation": [0, 1.4, -2.35], "scale": [0.78, 0.78, 0.78]},
     "thirdperson_lefthand": {"rotation": [-90, 0, 0], "translation": [0, 1.4, -2.35], "scale": [0.78, 0.78, 0.78]},
@@ -368,10 +368,10 @@ scythe_display = {
 }
 scythe_model = {
     "loader": "neoforge:obj",
-    "model": "kubejs:models/item/rift_scythe.obj",
+    "model": "riftlord:models/item/rift_scythe.obj",
     "textures": {
-        "texture0": "kubejs:item/rift_scythe",
-        "particle": "kubejs:item/rift_scythe",
+        "texture0": "riftlord:item/rift_scythe",
+        "particle": "riftlord:item/rift_scythe",
     },
     "display": scythe_display,
     "automatic_culling": False,
@@ -379,36 +379,39 @@ scythe_model = {
     "flip_v": True,
     "emissive_ambient": False,
 }
-(KUBE_MODELS / "rift_scythe.json").write_text(
+(STAGE_MODELS / "rift_scythe.json").write_text(
     json.dumps(scythe_model, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 
-# Minecraft 1.21+ item definition points the registered KubeJS item at its
+# Minecraft 1.21+ item definition points the registered native item at its
 # custom model resource. Keep the model itself in models/item/.
-item_def_dir = KUBE_ASSETS / "items"
+item_def_dir = STAGE_ROOT / "items"
 item_def_dir.mkdir(parents=True, exist_ok=True)
 (item_def_dir / "rift_scythe.json").write_text(
     json.dumps({
         "model": {
             "type": "minecraft:model",
-            "model": "kubejs:item/rift_scythe"
+            "model": "riftlord:item/rift_scythe"
         }
     }, ensure_ascii=False, indent=2) + "\n",
     encoding="utf-8"
 )
 
-# Localized KubeJS item name.
-lang_dir = KUBE_ASSETS / "lang"
+# Localized native item name.
+lang_dir = STAGE_ROOT / "lang"
 lang_dir.mkdir(parents=True, exist_ok=True)
 for locale, label in (("ru_ru", "Коса Разлома"), ("en_us", "Rift Scythe")):
     path = lang_dir / f"{locale}.json"
     data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    data["item.kubejs.rift_scythe"] = label
+    data["item.riftlord.rift_scythe"] = label
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 # Fail the build rather than package a model with missing, non-square, or unbound textures.
-for directory, namespace in ((MODELS, "riftlord"), (KUBE_MODELS, "kubejs")):
-    for name in (("rift_staff", "rift_kunai") if namespace == "riftlord" else ("rift_scythe",)):
+for directory, names, texture_dir in (
+    (MODELS, ("rift_staff", "rift_kunai"), TEXTURES),
+    (STAGE_MODELS, ("rift_scythe",), STAGE_TEXTURES),
+):
+    for name in names:
         model = json.loads((directory / f"{name}.json").read_text(encoding="utf-8"))
         if model.get("loader") != "neoforge:obj":
             raise SystemExit(f"{name}: OBJ loader is missing")
@@ -418,38 +421,11 @@ for directory, namespace in ((MODELS, "riftlord"), (KUBE_MODELS, "kubejs")):
             raise SystemExit(f"{name}: invalid or incomplete OBJ face/UV geometry")
         if "map_Kd #texture0" not in mtl:
             raise SystemExit(f"{name}: MTL does not bind the texture0 atlas")
-        texture_dir = TEXTURES if namespace == "riftlord" else KUBE_TEXTURES
         with Image.open(texture_dir / f"{name}.png") as texture:
             if texture.size != (128, 128):
                 raise SystemExit(f"{name}: texture must be 128x128, got {texture.size}")
             if texture.mode != "RGBA":
                 raise SystemExit(f"{name}: texture must use RGBA mode")
 
-# Patch the KubeJS recipe script to add the new custom weapon.
-recipe_path = Path("kubejs/server_scripts/riftlord_recipes.js")
-recipe = recipe_path.read_text(encoding="utf-8")
-marker = "  console.info('[Rift Lord] KubeJS recipe integration loaded.');"
-if marker not in recipe:
-    raise SystemExit("KubeJS recipe marker was not found")
-if "kubejs:rift_scythe" not in recipe:
-    recipe = recipe.replace(
-        marker,
-        """  event.shaped('kubejs:rift_scythe', [
-    ' MR',
-    ' CK',
-    ' N '
-  ], {
-    M: 'riftlord:monarch_metal',
-    R: 'riftlord:refined_netherite',
-    C: 'riftlord:rift_core',
-    K: 'minecraft:crying_obsidian',
-    N: 'minecraft:netherite_ingot'
-  }).id('riftlord:rift_scythe');
-
-""" + marker,
-        1
-    )
-    recipe_path.write_text(recipe, encoding="utf-8")
-
 print("Weapon asset repair passed: Rift Staff and Rift Kunai now use square 128x128 atlases.")
-print("Blockbench Rift Scythe OBJ/MTL mesh and texture generated for KubeJS.")
+print("native mesh Rift Scythe OBJ/MTL mesh and texture generated for native.")
