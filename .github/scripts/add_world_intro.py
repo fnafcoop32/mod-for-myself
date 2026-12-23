@@ -376,7 +376,7 @@ final class RiftIntroClient {
     }
 
     private static void renderRift(RenderLevelStageEvent event) {
-        if (!active || endingTicks >= 12
+        if ((!active && portalRemaining <= 0)
                 || event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
@@ -391,8 +391,9 @@ final class RiftIntroClient {
         pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90.0F));
         pose.scale(4.8F, 4.8F, 1.0F);
         var buffers = mc.renderBuffers().bufferSource();
+        float visualAge = active ? ticks + partial : portalAge + partial;
         RiftTearVisual.draw(pose.last().pose(), buffers, Vec3.ZERO, introYaw,
-                ticks + partial, mc.level.getGameTime() + partial, 4);
+                visualAge, mc.level.getGameTime() + partial, 2400);
         Fx.end(buffers);
         pose.popPose();
     }
