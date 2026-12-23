@@ -514,7 +514,7 @@ staff_path.write_text(staff_source, encoding="utf-8")
 # Fail fast if a requested visual/combat change was skipped.
 assert "BlockStateProperties.WATERLOGGED" in abilities
 assert "Math.abs(t) <= 0.80" in abilities
-assert "surfacePoint(storm, victim.getX(), victim.getZ())" in staff_source
+assert "Vec3 target = randomCrossPoint(storm);" in staff_source
 assert "new Vec3(target.x, storm.portal.y - 1.5, target.z)" in staff_source
 assert "IMPACT_RADIUS = 4.5" in staff_source and "TARGET_RADIUS = 36.0" in staff_source
 assert "diagonalA" in storm and "tip.add(0.0, -0.10, 0.0)" in storm
