@@ -286,7 +286,7 @@ manager = replace_once(
     manager,
     """    static void mark(ServerPlayer player, Vec3 point) {
         MARKS.put(player.getUUID(), new Mark(player.serverLevel().dimension(), point,
-                player.serverLevel().getGameTime() + 300L));
+                player.getServer().overworld().getGameTime() + 300L));
         FLIGHT_UNTIL.remove(player.getUUID());
         player.displayClientMessage(Component.translatable("message.riftlord.kunai_marked"), true);
     }""",
