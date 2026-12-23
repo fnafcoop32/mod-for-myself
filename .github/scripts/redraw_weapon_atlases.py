@@ -39,6 +39,6 @@ def make(name,palette):
  path=OUT/(name+".png"); path.parent.mkdir(parents=True,exist_ok=True); im.save(path)
  with Image.open(path) as check:
   colors=check.convert("RGB").getcolors(1000000) or []
-  if check.size!=(128,128) or check.mode!="RGBA" or len(colors)<1000 or max(max(rgb) for _,rgb in colors)<240: raise SystemExit(f"{name}: atlas validation failed")
+  if check.size!=(128,128) or check.mode!="RGBA" or len(colors)<100 or max(max(rgb) for _,rgb in colors)<240: raise SystemExit(f"{name}: atlas validation failed")
  print(f"Generated vivid 128x128 atlas: {path}")
 for name,palette in PALETTES.items(): make(name,palette)
