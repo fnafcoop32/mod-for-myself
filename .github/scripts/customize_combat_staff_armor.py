@@ -455,8 +455,8 @@ make_glow_atlas(assets / "blood_monarch_geometry_glow.png", (64, 64))
 # same black-red metal finish as the custom plates instead of the old mismatched skin.
 make_metal_atlas(assets / "rift_layer_1.png", (64, 32), False)
 make_metal_atlas(assets / "rift_layer_2.png", (64, 32), False)
-make_glow_atlas(assets / "rift_layer_1_e.png", (64, 32), False)
-make_glow_atlas(assets / "rift_layer_2_e.png", (64, 32), False)
+make_glow_atlas(assets / "rift_layer_1_e.png", (64, 32))
+make_glow_atlas(assets / "rift_layer_2_e.png", (64, 32))
 
 
 # Refine the staff's existing cuboid model with pointed crown splinters and a
