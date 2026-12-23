@@ -474,7 +474,7 @@ staff_source = replace_once(
 staff_source = replace_once(
     staff_source,
     "for (int i = 0; i < 3; i++)",
-    "for (int i = 0; i < 4; i++)",
+    "for (int i = 0; i < 5; i++)",
     "staff beams per pulse",
 )
 old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
