@@ -125,6 +125,10 @@ required_resources = [
     "assets/riftlord/textures/item/rift_core.png.mcmeta",
     "assets/riftlord/textures/item/rift_kunai.png",
     "assets/riftlord/textures/item/rift_staff.png",
+    "assets/riftlord/models/item/rift_staff.obj",
+    "assets/riftlord/models/item/rift_staff.mtl",
+    "assets/riftlord/models/item/rift_kunai.obj",
+    "assets/riftlord/models/item/rift_kunai.mtl",
     "assets/riftlord/textures/block/netherite_refinery_front.png",
     "assets/riftlord/textures/block/netherite_refinery_front_on.png",
     "assets/riftlord/textures/block/netherite_refinery_side.png",
@@ -164,6 +168,31 @@ try:
         errors.append("Crimson Furnace crafting recipe pattern changed unexpectedly")
 except Exception as exc:
     errors.append(f"Crimson Furnace recipe is invalid: {exc}")
+
+if errors:
+    for error in errors:
+        print("BUILD AUDIT ERROR: " + error)
+    raise SystemExit(1)
+
+# KubeJS Rift Scythe resources are part of the full install pack.
+kube_assets = Path("kubejs/assets/kubejs")
+for relative in (
+    "items/rift_scythe.json",
+    "models/item/rift_scythe.json",
+    "models/item/rift_scythe.obj",
+    "models/item/rift_scythe.mtl",
+    "textures/item/rift_scythe.png",
+    "lang/ru_ru.json",
+    "lang/en_us.json",
+):
+    if not (kube_assets / relative).is_file():
+        errors.append(f"{kube_assets / relative}: KubeJS scythe asset is missing")
+try:
+    item_definition = json.loads((kube_assets / "items/rift_scythe.json").read_text(encoding="utf-8"))
+    if item_definition.get("model", {}).get("model") != "kubejs:item/rift_scythe":
+        errors.append("KubeJS Rift Scythe item definition points to the wrong model")
+except Exception as exc:
+    errors.append(f"KubeJS Rift Scythe item definition is invalid: {exc}")
 
 if errors:
     for error in errors:
