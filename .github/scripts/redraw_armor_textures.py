@@ -157,6 +157,20 @@ def draw_blood_monarch_base():
     d.line((4, 35, 12, 42, 8, 48, 15, 62), fill=HOT, width=1)
     for x, y in ((2, 2), (13, 2), (18, 18), (29, 18), (34, 34), (45, 34), (50, 50), (61, 61)):
         d.rectangle((x, y, x+1, y+1), fill=GOLD_HI)
+    # Pixel-scale forged grain and scratches sit above the plate tiles. This
+    # prevents large flat fills while retaining a crisp 16x16 logical UV atlas.
+    rng = __import__("random").Random(9043)
+    for _ in range(1700):
+        x, y = rng.randrange(64), rng.randrange(64)
+        base = im.getpixel((x, y))
+        delta = rng.choice((-15, -9, -5, 5, 9, 14))
+        if rng.random() < 0.13:
+            color = (min(255, base[0] + 35), min(255, base[1] + 8), min(255, base[2] + 24), 255)
+        else:
+            color = (max(0, min(255, base[0] + delta)),
+                     max(0, min(255, base[1] + int(delta * 0.75))),
+                     max(0, min(255, base[2] + int(delta * 1.15))), 255)
+        d.point((x, y), fill=color)
     upscale(im, (128, 128)).save(ARMOR_TEX / "blood_monarch_geometry.png")
 
 def draw_blood_monarch_glow():
