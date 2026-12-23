@@ -379,10 +379,19 @@ renderer = replace_once(renderer, old_trail, new_trail, "embedded kunai rift ren
 renderer_path.write_text(renderer, encoding="utf-8")
 
 # ---------------------------------------------------------------------------
-# Staff rift rendering: register the sky-tear render listener on the client.
-# StormClient contains the 3D X-shaped tear geometry but was not hooked to the
-# RenderLevelStageEvent bus in the client initializer.
+# Staff rift rendering: expose the event method to the client registration
+# class. The listener remains package-private, not public API.
 # ---------------------------------------------------------------------------
+storm_path = JAVA / "StormClient.java"
+storm_source = storm_path.read_text(encoding="utf-8")
+storm_source = replace_once(
+    storm_source,
+    "private static void render(",
+    "static void render(",
+    "staff sky-rift render visibility",
+)
+storm_path.write_text(storm_source, encoding="utf-8")
+
 client_path = JAVA / "Client.java"
 client = client_path.read_text(encoding="utf-8")
 if "StormClient.render(event)" not in client:
