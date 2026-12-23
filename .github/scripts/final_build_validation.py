@@ -19,8 +19,8 @@ checks = {
         "RiftKunaiProjectileRenderer::new",
     ],
     "RiftArenaManager.java": [
-        "ARENA_RADIUS = 40",
-        "dangerous ? 52 : ARENA_RADIUS",
+        "ARENA_RADIUS = 36",
+        "dangerous ? 48 : ARENA_RADIUS",
     ],
     "RiftMobs.java": [
         "LIFETIME_MIN_TICKS = 4 * 60 * 20",
