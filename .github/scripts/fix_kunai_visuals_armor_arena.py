@@ -239,20 +239,27 @@ write_json(ASSETS / "models/item/rift_staff.json",
 # ---------------------------------------------------------------------------
 armor_path = JAVA / "BloodMonarchArmorLayer.java"
 armor = armor_path.read_text(encoding="utf-8")
-old_positions = """            leftShard.setPos(-6.5F, -2.0F, 0.0F);
-            leftShard.setRotation(0.10F, 0.12F, -0.20F);
-            rightShard.setPos(6.5F, -2.0F, 0.0F);
-            rightShard.setRotation(-0.10F, -0.12F, 0.20F);
-            backShard.setPos(0.0F, -4.0F, 3.2F);
-            backShard.setRotation(0.12F, 0.0F, 0.0F);"""
-new_positions = """            // Shoulder crystals overlap the pauldrons; the back crest is seated into the spine.
-            leftShard.setPos(-5.5F, -3.3F, -3.05F);
-            leftShard.setRotation(0.0F, 0.0F, -0.04F);
-            rightShard.setPos(5.5F, -3.3F, -3.05F);
-            rightShard.setRotation(0.0F, 0.0F, 0.04F);
-            backShard.setPos(0.0F, -4.6F, 2.85F);
-            backShard.setRotation(0.04F, 0.0F, 0.0F);"""
-armor = replace_once(armor, old_positions, new_positions, "chestplate crystal mounting points")
+# Match each model-part assignment independently: the source archive may differ
+# in whitespace or prior default rotations, but these part names are stable.
+for part, position, rotation in (
+    ("leftShard", "-5.5F, -3.3F, -3.05F", "0.0F, 0.0F, -0.04F"),
+    ("rightShard", "5.5F, -3.3F, -3.05F", "0.0F, 0.0F, 0.04F"),
+    ("backShard", "0.0F, -4.6F, 2.85F", "0.04F, 0.0F, 0.0F"),
+):
+    armor, pos_count = re.subn(
+        rf"{part}\\.setPos\\([^)]*\\);",
+        f"{part}.setPos({position});", armor, count=1
+    )
+    armor, rot_count = re.subn(
+        rf"{part}\\.setRotation\\([^)]*\\);",
+        f"{part}.setRotation({rotation});", armor, count=1
+    )
+    if pos_count != 1 or rot_count != 1:
+        raise SystemExit(
+            f"{part} armor attachment assignments missing or duplicated "
+            f"(position={pos_count}, rotation={rot_count})."
+        )
+# The emissive inlays follow the mounted crystals.
 armor = replace_once(armor,
     ".texOffs(40, 0).addBox(-8.2F, -5.5F, -1.38F, 0.45F, 1.8F, 0.25F)",
     ".texOffs(40, 0).addBox(-5.85F, -6.0F, -3.92F, 0.45F, 1.8F, 0.25F)",
