@@ -417,15 +417,6 @@ abilities = replace_once(
                         widthScale, heightScale));
     }
 
-    private static void setScytheVictimHidden(ScythePull pull, boolean hidden) {
-        Mob victim = pull.victim;
-        if (victim == null || victim.isRemoved()) return;
-        ScytheRiftPayload payload = new ScytheRiftPayload(victim.getId(), hidden ? 2 : 3,
-                Vec3.ZERO, 0.0F, 1.0F, 1.0F);
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(pull.owner, payload);
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, payload);
-    }
-
     private static void syncAllScytheRifts(ScythePull pull, boolean open) {
         syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, open);
         syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, open);
@@ -451,7 +442,6 @@ abilities = replace_once(
         victim.setDeltaMovement(Vec3.ZERO);
         pull.scythe.discard();
         syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, false);
-        setScytheVictimHidden(pull, true);
         syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
                 victim.getBbWidth() + 0.8, victim.getBbHeight() + 0.8, true);
         pull.stage = 1;
@@ -467,7 +457,6 @@ abilities = replace_once(
         victim.setNoGravity(pull.oldNoGravity);
         victim.setNoAi(pull.oldNoAi);
         victim.setDeltaMovement(Vec3.ZERO);
-        setScytheVictimHidden(pull, false);
         if (stun && victim.isAlive()) {
             victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 5, true, false));
             victim.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 250, true, false));
@@ -763,8 +752,8 @@ if "case 8" not in duration_block:
     default_at = duration_block.find("default -> 0;")
     if default_at < 0:
         raise SystemExit("Ability duration switch has no default for scythe slash insertion.")
-    line_start = duration_block.rfind("\\n", 0, default_at) + 1
-    duration_block = duration_block[:line_start] + "            case 8 -> 14; // charged scythe air slash\\n" + duration_block[line_start:]
+    line_start = duration_block.rfind("\n", 0, default_at) + 1
+    duration_block = duration_block[:line_start] + "            case 8 -> 14; // charged scythe air slash\n" + duration_block[line_start:]
     client = client[:duration_start] + duration_block + client[duration_end:]
 if "case 7" not in duration_block:
     default_at = duration_block.find("default -> 0;")
@@ -838,8 +827,8 @@ client_source_path = JAVA / "Client.java"
 client_source = client_source_path.read_text(encoding="utf-8")
 client_source = replace_once(
     client_source,
-    "    static void init(IEventBus bus) {\\n        PhaseClient.init();",
-    "    static void init(IEventBus bus) {\\n        PhaseClient.init();\\n        ScytheRiftClient.init();",
+    "    static void init(IEventBus bus) {\n        PhaseClient.init();",
+    "    static void init(IEventBus bus) {\n        PhaseClient.init();\n        ScytheRiftClient.init();",
     "scythe rift client event listener"
 )
 client_source_path.write_text(client_source, encoding="utf-8")
@@ -979,7 +968,7 @@ lord = lord_path.read_text(encoding="utf-8")
 lord = replace_once(
     lord,
     "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));",
-    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));\\n"
+    "            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC, (payload, ctx) -> PhaseClient.accept(payload));\n"
     "            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));",
     "scythe rift visual payload registration"
 )
@@ -1497,7 +1486,7 @@ client = client_path.read_text(encoding="utf-8")
 client = replace_once(
     client,
     "                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));",
-    "                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));\\n"
+    "                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));\n"
     "                playerRenderer.addLayer(new AbyssalArmorLayer(playerRenderer));",
     "Abyssal 3D player armor layer registration"
 )
