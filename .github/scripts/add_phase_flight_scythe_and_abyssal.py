@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import math
 import random
+import re
 from PIL import Image, ImageDraw
 
 JAVA = Path("src/main/java/com/example/riftlord")
@@ -195,7 +196,8 @@ abilities = replace_once(
     """    private static final List<MiniHit> MINI_HITS = new ArrayList<>();
     private static final Map<UUID, Long> SCYTHE_PULL_READY = new HashMap<>();
     private static final Map<UUID, Long> SCYTHE_SLASH_READY = new HashMap<>();
-    private static final List<ScythePull> SCYTHE_PULLS = new ArrayList<>();""",
+    private static final List<ScythePull> SCYTHE_PULLS = new ArrayList<>();
+    private static int NEXT_SCYTHE_RIFT_ID = 1_000_000;""",
     "scythe ability state"
 )
 abilities = replace_once(
@@ -232,7 +234,8 @@ abilities = replace_once(
     }""",
     """    private static final class Flying {
         ServerLevel level; Player owner; Vec3 start, dir, across;
-        double done, range, speed, width; float damage; boolean breaks, big, stopOnCollision;
+        double done, range, speed, width; float damage; boolean breaks, big, stopOnCollision, chaotic;
+        double chaosPhase;
         long startTick;
         final Set<UUID> hit = new HashSet<>();
     }
@@ -252,6 +255,9 @@ abilities = replace_once(
         int age;
         boolean oldNoGravity;
         boolean oldNoAi;
+        final int flightRiftId;
+        final int originRiftId;
+        final int rearRiftId;
 
         ScythePull(ServerLevel level, Player owner, Vec3 start, Vec3 direction, ItemEntity scythe) {
             this.level = level;
@@ -260,6 +266,9 @@ abilities = replace_once(
             this.initialRift = start;
             this.direction = direction;
             this.scythe = scythe;
+            this.flightRiftId = NEXT_SCYTHE_RIFT_ID++;
+            this.originRiftId = NEXT_SCYTHE_RIFT_ID++;
+            this.rearRiftId = NEXT_SCYTHE_RIFT_ID++;
         }
     }
 
@@ -284,7 +293,9 @@ abilities = replace_once(
         if (!level.addFreshEntity(scythe)) return;
 
         SCYTHE_PULL_READY.put(player.getUUID(), now + 260L);
-        SCYTHE_PULLS.add(new ScythePull(level, player, start, direction, scythe));
+        ScythePull pull = new ScythePull(level, player, start, direction, scythe);
+        SCYTHE_PULLS.add(pull);
+        syncScytheRift(pull, pull.originRiftId, start, 1.15, 2.25, true);
         player.swing(InteractionHand.MAIN_HAND, true);
         playPose(player, 7);
         level.playSound(null, player.blockPosition(), SoundEvents.TRIDENT_THROW.value(),
@@ -312,7 +323,10 @@ abilities = replace_once(
         slash.across = side;
         slash.range = 34.0;
         slash.speed = 1.55;
-        slash.width = 0.52;
+        slash.width = 0.82;
+        slash.chaotic = true;
+        slash.chaosPhase = (player.getUUID().getLeastSignificantBits() & 0xFFFFL)
+                * (Math.PI * 2.0 / 65535.0);
         slash.damage = (float) Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
         slash.breaks = false;
         slash.big = false;
@@ -320,8 +334,9 @@ abilities = replace_once(
         slash.startTick = now;
         FLYING.add(slash);
         player.swing(InteractionHand.MAIN_HAND, true);
+        playPose(player, 8);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
-                new FxPayload(start, direction, (float) slash.range, 0, false));
+                new FxPayload(start, direction, (float) slash.range, 99, false));
         level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
                 SoundSource.PLAYERS, 0.9F, 0.62F);
     }
@@ -329,6 +344,15 @@ abilities = replace_once(
     private static Vec3 lerp(Vec3 from, Vec3 to, double amount) {
         double t = Math.max(0.0, Math.min(1.0, amount));
         return from.add(to.subtract(from).scale(t));
+    }
+
+    private static Vec3 chaoticSlashPoint(Flying f, double distance) {
+        Vec3 up = f.dir.cross(f.across).normalize();
+        double a = Math.sin(distance * 0.58 + f.chaosPhase) * 0.78
+                + Math.sin(distance * 1.31 - f.chaosPhase * 1.7) * 0.24;
+        double b = Math.sin(distance * 0.83 + f.chaosPhase * 0.63) * 0.36
+                + Math.cos(distance * 1.73 - f.chaosPhase) * 0.13;
+        return f.start.add(f.dir.scale(distance)).add(f.across.scale(a)).add(up.scale(b));
     }
 
     private static void moveMobCenter(Mob mob, Vec3 center) {
@@ -380,6 +404,34 @@ abilities = replace_once(
         }
     }
 
+    private static void syncScytheRift(ScythePull pull, int id, Vec3 center,
+                                       double fullWidth, double fullHeight, boolean open) {
+        float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));
+        float heightScale = (float) Math.max(0.42, Math.min(2.2, fullHeight / 3.4));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(pull.owner,
+                new ScytheRiftPayload(id, open ? 0 : 1, center, pull.owner.getYRot(),
+                        widthScale, heightScale));
+    }
+
+    private static void setScytheVictimHidden(ScythePull pull, boolean hidden) {
+        Mob victim = pull.victim;
+        if (victim == null || victim.isRemoved()) return;
+        ScytheRiftPayload payload = new ScytheRiftPayload(victim.getId(), hidden ? 2 : 3,
+                Vec3.ZERO, 0.0F, 1.0F, 1.0F);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(pull.owner, payload);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, payload);
+    }
+
+    private static void syncAllScytheRifts(ScythePull pull, boolean open) {
+        syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, open);
+        syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, open);
+        if (pull.rearRift != null) {
+            double w = pull.victim == null ? 1.15 : pull.victim.getBbWidth() + 0.8;
+            double h = pull.victim == null ? 2.25 : pull.victim.getBbHeight() + 0.8;
+            syncScytheRift(pull, pull.rearRiftId, pull.rearRift, w, h, open);
+        }
+    }
+
     private static void captureWithScythe(ScythePull pull, Mob victim, Vec3 impact) {
         pull.victim = victim;
         pull.victimStart = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
@@ -392,6 +444,10 @@ abilities = replace_once(
         victim.setNoAi(true);
         victim.setDeltaMovement(Vec3.ZERO);
         pull.scythe.discard();
+        syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, false);
+        setScytheVictimHidden(pull, true);
+        syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                victim.getBbWidth() + 0.8, victim.getBbHeight() + 0.8, true);
         pull.stage = 1;
         pull.age = 0;
         pull.level.playSound(null, BlockPos.containing(pull.initialRift),
@@ -404,6 +460,7 @@ abilities = replace_once(
         victim.setNoGravity(pull.oldNoGravity);
         victim.setNoAi(pull.oldNoAi);
         victim.setDeltaMovement(Vec3.ZERO);
+        setScytheVictimHidden(pull, false);
         if (stun && victim.isAlive()) {
             victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 5, true, false));
             victim.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 250, true, false));
@@ -413,6 +470,7 @@ abilities = replace_once(
     private static void cancelScythePull(ScythePull pull) {
         if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
         releaseScytheVictim(pull, false);
+        syncAllScytheRifts(pull, false);
     }
 
     private static void tickScythePulls() {
@@ -459,6 +517,10 @@ abilities = replace_once(
 
                 pull.tip = to;
                 openScytheRift(pull.level, pull.initialRift, pull.direction, 0.58, 0.78, pull.age);
+                if ((pull.age & 1) == 0) {
+                    syncScytheRift(pull, pull.flightRiftId, to, 1.15, 2.25, true);
+                }
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
                 pull.scythe.setPos(to.x, to.y, to.z);
                 pull.scythe.setDeltaMovement(Vec3.ZERO);
                 openScytheRift(pull.level, to.add(pull.direction.scale(0.28)),
@@ -481,6 +543,9 @@ abilities = replace_once(
                 double height = 0.9 + pull.victim.getBbHeight() * 0.12;
                 openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
                 openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
+                syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                        pull.victim.getBbWidth() + 0.8, pull.victim.getBbHeight() + 0.8, true);
                 if (++pull.age >= 8) {
                     pull.stage = 2;
                     pull.age = 0;
@@ -500,6 +565,10 @@ abilities = replace_once(
                 double height = 1.0 + pull.victim.getBbHeight() * 0.5 * progress;
                 openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
                 openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
+                syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                        pull.victim.getBbWidth() + 0.8 + progress * 0.65,
+                        pull.victim.getBbHeight() + 0.8 + progress * 0.8, true);
                 moveMobCenter(pull.victim, lerp(pull.victimStart, pull.rearRift, progress));
                 if (pull.age >= 12) {
                     moveMobCenter(pull.victim, pull.initialRift);
@@ -508,6 +577,8 @@ abilities = replace_once(
                             55, 0.45, 0.85, 0.45, 0.12);
                     pull.level.playSound(null, BlockPos.containing(pull.initialRift),
                             SoundEvents.PORTAL_TRAVEL, SoundSource.PLAYERS, 0.8F, 1.28F);
+                    syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                            pull.victim.getBbWidth() + 0.8, pull.victim.getBbHeight() + 0.8, false);
                     pull.victimStart = pull.initialRift;
                     pull.victimEnd = pull.owner.position()
                             .add(0.0, pull.owner.getBbHeight() * 0.55, 0.0)
@@ -522,9 +593,8 @@ abilities = replace_once(
                 double progress = ++pull.age / 12.0;
                 openScytheRift(pull.level, pull.initialRift, pull.direction,
                         0.7, 0.95, pull.age);
-                openScytheRift(pull.level, pull.rearRift, pull.direction,
-                        0.65 + pull.victim.getBbWidth() * 0.5,
-                        0.9 + pull.victim.getBbHeight() * 0.5, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift,
+                        1.15, 2.25, true);
                 moveMobCenter(pull.victim, lerp(pull.victimStart, pull.victimEnd, progress));
                 if (pull.age >= 12) {
                     pull.stage = 4;
@@ -541,7 +611,8 @@ abilities = replace_once(
                 }
                 openScytheRift(pull.level, pull.initialRift, pull.direction,
                         0.5 + (10 - pull.age) * 0.025, 0.75 + (10 - pull.age) * 0.03, pull.age);
-                openScytheRift(pull.level, pull.rearRift, pull.direction, 0.2, 0.35, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift,
+                        1.15, 2.25, true);
                 if (++pull.age >= 10) {
                     releaseScytheVictim(pull, true);
                     pull.stage = 5;
@@ -563,6 +634,7 @@ abilities = replace_once(
                     }
                 } else {
                     if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
+                    syncAllScytheRifts(pull, false);
                     iterator.remove();
                 }
             }
