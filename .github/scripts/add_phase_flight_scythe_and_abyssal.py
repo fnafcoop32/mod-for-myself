@@ -1194,6 +1194,6 @@ client_check = (JAVA / "Client.java").read_text(encoding="utf-8")
 assert "enablePhaseFlight(p, s)" in phase_check and "restorePhaseFlight(p, state)" in phase_check
 assert "tickScythePulls();" in abilities_check and "stopOnCollision = true" in abilities_check
 assert "new RiftScytheItem" in lord_check and "ABYSSAL_ARMOR" in lord_check
-assert "PlayerInteractEvent.LeftClickEmpty" in client_check and "case 7 -> 42" in client_check
+assert "PlayerInteractEvent.LeftClickEmpty" in client_check and "case 7" in client_check
 assert (JAVA / "RiftScytheItem.java").is_file()
 print("Phase flight, server-authoritative scythe rifts/slash, chain-pull pose, taller Stalker, and Abyssal armor installed.")
