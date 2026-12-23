@@ -24,9 +24,10 @@ replace_once("    private static void serverTick(MinecraftServer server) {\n    
 replace_once("player.serverLevel().getGameTime() >= mark.expiresAt()",
              "now >= mark.expiresAt()",
              "kunai mark expiry comparison")
-replace_once("player.serverLevel().getGameTime() >= entry.getValue()",
-             "now >= entry.getValue()",
-             "kunai flight/cooldown expiry comparison")
+expiry_check = "player.serverLevel().getGameTime() >= entry.getValue()"
+if source.count(expiry_check) != 2:
+    raise SystemExit("Kunai flight and cooldown expiry checks should both use the same dimension-local expression.")
+source = source.replace(expiry_check, "now >= entry.getValue()")
 if "long now = server.overworld().getGameTime();" not in source:
     raise SystemExit("Kunai manager global clock was not installed.")
 path.write_text(source, encoding="utf-8")
