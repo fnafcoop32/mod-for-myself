@@ -475,8 +475,8 @@ beam_loop = "for (int i = 0; i < 3; i++)"
 if staff_source.count(beam_loop) == 1:
     staff_source = staff_source.replace(beam_loop, "for (int i = 0; i < 5; i++)", 1)
 else:
-    marker = staff_source.find("new StormFxPayload")
-    context = staff_source[max(0, marker - 1300):marker + 600] if marker >= 0 else staff_source[:2600]
+    marker = staff_source.rfind("new StormFxPayload(true")
+    context = staff_source[max(0, marker - 2200):marker + 500] if marker >= 0 else staff_source[:3200]
     print("STAFF_BEAM_LOOP_DEBUG_BEGIN\\n" + context + "\\nSTAFF_BEAM_LOOP_DEBUG_END")
     raise SystemExit(f"staff beam loop anchor mismatch: expected one count-three loop, found {staff_source.count(beam_loop)}.")
 old_impact = """            for (LivingEntity entity : storm.level.getEntitiesOfClass(LivingEntity.class,
