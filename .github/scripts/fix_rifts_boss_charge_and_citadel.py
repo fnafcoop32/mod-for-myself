@@ -243,14 +243,14 @@ arena_path.write_text(arena.replace(process_anchor, process_method + process_anc
 # Reuse an already-built private arena rather than rebuilding thousands of blocks
 # on every visit; still clear leftover mobs/items and recreate its exit portal.
 arena = arena_path.read_text(encoding="utf-8")
-old_begin = """        int radius = dangerous ? 43 : ARENA_RADIUS;
+old_begin = """        int radius = dangerous ? 48 : ARENA_RADIUS;
         int clearRadius = 94;
         net.minecraft.world.phys.AABB cell = new net.minecraft.world.phys.AABB(
                 center.getX() - clearRadius, center.getY() - 3, center.getZ() - clearRadius,
                 center.getX() + clearRadius, center.getY() + 58, center.getZ() + clearRadius);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, cell, mob -> true)) mob.discard();
         for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, cell, item -> true)) item.discard();"""
-new_begin = """        int radius = dangerous ? 43 : ARENA_RADIUS;
+new_begin = """        int radius = dangerous ? 48 : ARENA_RADIUS;
         int clearRadius = 94;
         net.minecraft.world.phys.AABB cell = new net.minecraft.world.phys.AABB(
                 center.getX() - clearRadius, center.getY() - 3, center.getZ() - clearRadius,
@@ -261,8 +261,8 @@ new_begin = """        int radius = dangerous ? 43 : ARENA_RADIUS;
         boolean alreadyBuilt = level.getBlockState(center.above(5)).is(RiftLord.RIFT_CRYSTAL.get())
                 && level.getBlockState(center.above(6)).is(RiftLord.RIFT_CRYSTAL.get());
         if (alreadyBuilt) {
-            int builtRadius = level.getBlockState(center.offset(43, 0, 0)).is(RiftLord.RIFT_BRICK.get())
-                    ? 43 : ARENA_RADIUS;
+            int builtRadius = level.getBlockState(center.offset(48, 0, 0)).is(RiftLord.RIFT_BRICK.get())
+                    ? 48 : ARENA_RADIUS;
             BlockPos existingExit = center.offset(0, 0, builtRadius - 3);
             clearPortalCells(level, existingExit, Direction.NORTH);
             placePortalCells(level, existingExit, Direction.NORTH, dangerous);
