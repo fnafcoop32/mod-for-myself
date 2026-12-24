@@ -374,10 +374,12 @@ wither_method = """    private void spawnWither(ServerLevel source) {
 
 """
 instability = instability_path.read_text(encoding="utf-8")
-instability_anchor = "    /** Natural rifts reduce the shared world value once when a nearby player witnesses their collapse. */"
-if instability.count(instability_anchor) != 1:
-    raise SystemExit("Spatial instability boss method insertion point not found.")
-instability_path.write_text(instability.replace(instability_anchor, wither_method + instability_anchor, 1), encoding="utf-8")
+if "private void spawnWither(ServerLevel source)" not in instability:
+    class_end = instability.rfind("\\n}")
+    if class_end < 0:
+        raise SystemExit("Cannot locate SpatialInstability class closing brace.")
+    instability = instability[:class_end] + "\\n" + wither_method + instability[class_end:]
+    instability_path.write_text(instability, encoding="utf-8")
 
 
 # 4. Replace the literal pipe characters in the World Slash action bar with a
