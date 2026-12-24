@@ -44,8 +44,29 @@ piece_path = worldgen / "RiftCitadelPiece.java"
 structure = structure_path.read_text(encoding="utf-8")
 if "Optional.of(new GenerationStub" not in structure:
     raise SystemExit("Citadel generation is still disabled or its generation method changed unexpectedly.")
-if "Optional.empty()" in structure:
-    raise SystemExit("Refusing to build while the Citadel generation method still contains Optional.empty().")
+if "Optional.empty()" in structure and "MIN_SPAWN_DISTANCE_CHUNKS" not in structure:
+    raise SystemExit("Citadel generation is disabled without an explicit spawn-safety guard.")
+
+# A 77x103x97-block structure is deliberately kept away from the initial spawn
+# chunks. It still generates normally in explored terrain beyond this safety ring.
+if "MIN_SPAWN_DISTANCE_CHUNKS" not in structure:
+    class_anchor = "public class RiftCitadelStructure extends Structure {\n"
+    if structure.count(class_anchor) != 1:
+        raise SystemExit("Cannot add Citadel spawn-safety constant.")
+    structure = structure.replace(class_anchor, class_anchor +
+            "    private static final int MIN_SPAWN_DISTANCE_CHUNKS = 24;\n\n", 1)
+    chunk_anchor = "        ChunkPos cp = context.chunkPos();\n"
+    if structure.count(chunk_anchor) != 1:
+        raise SystemExit("Cannot add Citadel spawn-safety check.")
+    guard = """        long chunkX = Math.floorDiv(cp.getMiddleBlockX(), 16);
+        long chunkZ = Math.floorDiv(cp.getMiddleBlockZ(), 16);
+        long safeRadius = MIN_SPAWN_DISTANCE_CHUNKS;
+        if (chunkX * chunkX + chunkZ * chunkZ < safeRadius * safeRadius) {
+            return Optional.empty();
+        }
+"""
+    structure = structure.replace(chunk_anchor, chunk_anchor + guard, 1)
+    structure_path.write_text(structure, encoding="utf-8")
 
 replace_method(
     piece_path,
@@ -122,8 +143,8 @@ piece_path.write_text(piece_source.replace(helper_anchor, helper + helper_anchor
 
 set_path = ROOT / "resources/data/riftlord/worldgen/structure_set/rift_citadel.json"
 placement = json.loads(set_path.read_text(encoding="utf-8"))
-placement["placement"]["spacing"] = 20
-placement["placement"]["separation"] = 8
+placement["placement"]["spacing"] = 48
+placement["placement"]["separation"] = 16
 set_path.write_text(json.dumps(placement, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
