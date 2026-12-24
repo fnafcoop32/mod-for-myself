@@ -156,6 +156,18 @@ if source.count(old_payload) != 1:
     raise SystemExit("Cannot instrument the UsePayload handler safely.")
 source = source.replace(old_payload, new_payload, 1)
 
+old_abyssal_payload = '''            net.playToServer(AbyssalAbilityPayload.TYPE, AbyssalAbilityPayload.CODEC,
+                    (payload, ctx) -> AbyssalAbilityManager.handle(ctx.player(), payload.action(), payload.portalEntityId()));'''
+new_abyssal_payload = '''            net.playToServer(AbyssalAbilityPayload.TYPE, AbyssalAbilityPayload.CODEC, (payload, ctx) -> {
+                RiftlordDiagnostics.event("ABYSSAL_ABILITY_PAYLOAD",
+                        RiftlordDiagnostics.describe(ctx.player()) + " action=" + payload.action()
+                                + " portalEntityId=" + payload.portalEntityId());
+                AbyssalAbilityManager.handle(ctx.player(), payload.action(), payload.portalEntityId());
+            });'''
+if source.count(old_abyssal_payload) != 1:
+    raise SystemExit("Cannot instrument the AbyssalAbilityPayload handler safely.")
+source = source.replace(old_abyssal_payload, new_abyssal_payload, 1)
+
 listener_anchor = '        TABS.register(bus);'
 listeners = '''        TABS.register(bus);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent e) ->
@@ -184,12 +196,13 @@ listeners = '''        TABS.register(bus);
 if source.count(listener_anchor) != 1:
     raise SystemExit("Cannot locate TABS registration for diagnostic event hooks.")
 source = source.replace(listener_anchor, listeners, 1)
-old_ctor = '    public RiftLord(IEventBus bus) {'
-new_ctor = '''    public RiftLord(IEventBus bus) {
-        RiftlordDiagnostics.boot();'''
-if source.count(old_ctor) != 1:
+ctor_start = source.find("public RiftLord(")
+ctor_brace = source.find("{", ctor_start)
+if ctor_start < 0 or ctor_brace < 0:
     raise SystemExit("Cannot locate RiftLord constructor safely.")
-source = source.replace(old_ctor, new_ctor, 1)
+if "RiftlordDiagnostics.boot();" in source:
+    raise SystemExit("Diagnostic boot hook is already present.")
+source = source[:ctor_brace + 1] + "\n        RiftlordDiagnostics.boot();" + source[ctor_brace + 1:]
 riftlord_path.write_text(source, encoding="utf-8")
 
 # Record the two wolf jump requests and the point where the queued impulse is applied.
