@@ -451,120 +451,160 @@ def make_tile(kind, palette, seed):
     rng = random.Random(seed)
     im = Image.new("RGBA", (32, 128), (0, 0, 0, 255))
     px = im.load()
+
+    # Hand-worked base: chipped gradients and mineral mottling instead of
+    # repeated vertical rails. Each panel keeps its own material identity.
     for y in range(128):
         for x in range(32):
-            edge = min(x, 31 - x) / 15.5
+            center = 1.0 - abs(x - 15.5) / 17.0
+            wave = 0.08 * math.sin(y * 0.075 + x * 0.23) + 0.045 * math.sin(y * 0.19 - x * 0.11)
             if kind == "steel":
-                t = max(0.0, 1.0 - abs(x - 15.5) / 16.0)
-                color = mix(dark, mid, 0.25 + 0.60 * t)
-                if 13 <= x <= 18:
-                    color = mix(color, light, 0.32 + 0.34 * t)
+                t = 0.18 + 0.58 * max(0.0, center) + wave
             elif kind == "gold":
-                t = max(0.0, 1.0 - abs(x - 15.5) / 16.0)
-                color = mix(dark, mid, 0.25 + 0.65 * t)
-                if 13 <= x <= 18:
-                    color = mix(color, light, 0.30)
-            elif kind == "crimson":
-                t = max(0.0, 1.0 - abs(x - 15.5) / 16.0)
-                color = mix(dark, mid, 0.22 + 0.42 * t)
+                t = 0.20 + 0.52 * max(0.0, center) + wave
             elif kind == "leather":
-                t = 0.25 + 0.50 * edge
-                color = mix(dark, mid, t)
+                t = 0.16 + 0.38 * max(0.0, center) + wave
+            elif kind == "crimson":
+                t = 0.12 + 0.43 * max(0.0, center) + wave
             else:
-                t = 0.25 + 0.48 * max(0.0, 1.0 - abs(x - 15.5) / 16.0)
-                color = mix(dark, mid, t)
-            grain = rng.randint(-7, 7)
-            wave = int(3 * math.sin(y * 0.11 + x * 0.19))
-            px[x, y] = tuple(max(0, min(255, c + grain + wave)) for c in color) + (255,)
+                t = 0.10 + 0.42 * max(0.0, center) + wave
+            color = mix(dark, mid, max(0.0, min(1.0, t)))
+            grain = rng.randint(-9, 9)
+            if rng.random() < 0.035:
+                grain += rng.choice((-22, -15, 17, 24))
+            px[x, y] = tuple(max(0, min(255, c + grain)) for c in color) + (255,)
 
     d = ImageDraw.Draw(im)
-    # Subtle bevels, never a repeated high-contrast stripe wall.
-    d.line((1, 0, 1, 127), fill=light, width=1)
-    d.line((3, 0, 3, 127), fill=mix(mid, light, 0.25), width=1)
-    d.line((29, 0, 29, 127), fill=dark, width=2)
-    d.line((30, 0, 30, 127), fill=(5, 4, 10, 255), width=1)
 
     if kind == "obsidian":
-        # Broken, branching crimson fissure sunk into the black stone.
-        pts = []
-        cx = 15
-        for y in range(0, 129, 4):
-            cx = max(8, min(23, cx + rng.choice((-2, -1, 0, 1, 2))))
-            pts.append((cx, y))
-        d.line(pts, fill=(64, 5, 25, 255), width=6)
-        d.line(pts, fill=glow, width=2)
-        for y in (18, 56, 94):
-            x = pts[min(len(pts) - 1, y // 4)][0]
-            d.polygon([(x, y - 6), (x + 4, y), (x, y + 6), (x - 4, y)],
-                      fill=(91, 6, 33, 255), outline=light)
-            d.point((x, y), fill=(255, 219, 225, 255))
-        for _ in range(16):
-            x, y = rng.randrange(5, 27), rng.randrange(4, 124)
-            d.line((x, y, x + rng.choice((-3, -2, 2, 3)), y + rng.randrange(2, 7)),
-                   fill=mix(dark, mid, 0.65), width=1)
-    elif kind == "steel":
-        # Faceted metal ridge and a few irregular engraving cuts.
-        d.line((15, 0, 15, 127), fill=light, width=2)
-        d.line((12, 0, 12, 127), fill=mix(mid, light, 0.48), width=1)
-        d.line((19, 0, 19, 127), fill=mix(dark, mid, 0.65), width=1)
-        for _ in range(24):
-            y = rng.randrange(4, 123)
-            x = rng.choice((rng.randrange(4, 10), rng.randrange(22, 28)))
-            length = rng.randrange(2, 7)
-            d.line((x, y, x + rng.choice((-1, 1)) * length, y + rng.randrange(1, 4)),
-                   fill=mix(mid, light, rng.random() * 0.65), width=1)
-        for y in (16, 64, 112):
-            d.line((5, y, 10, y - 2, 16, y + 1, 22, y - 2, 27, y),
-                   fill=glow, width=1)
-    elif kind == "crimson":
-        # A luminous, jagged energy vein with branching sparks.
-        pts = []
-        cx = 16
-        for y in range(0, 129, 3):
-            cx = max(7, min(24, cx + rng.choice((-2, -1, 0, 1, 2))))
-            pts.append((cx, y))
-        d.line(pts, fill=(72, 3, 23, 255), width=10)
-        d.line(pts, fill=(181, 7, 48, 255), width=6)
-        d.line(pts, fill=glow, width=2)
-        d.line([(x - 1, y) for x, y in pts], fill=(255, 180, 203, 255), width=1)
-        for y in (27, 70, 108):
-            x = pts[min(len(pts) - 1, y // 3)][0]
-            d.line((x, y, x - 6, y - 6, x - 10, y - 5), fill=glow, width=2)
-            d.line((x, y, x + 5, y + 5, x + 9, y + 4), fill=glow, width=2)
-            d.polygon([(x, y - 4), (x + 3, y), (x, y + 4), (x - 3, y)],
-                      fill=(255, 231, 236, 255))
-    elif kind == "gold":
-        # Sculpted bronze collars, fine highlights, and tiny engraved diamonds.
-        for y in (7, 31, 96, 120):
-            d.rectangle((4, y - 2, 27, y + 2), fill=dark)
-            d.rectangle((5, y - 1, 26, y + 1), fill=mid)
-            d.line((5, y - 1, 26, y - 1), fill=light, width=1)
-        for y in (19, 55, 83, 109):
-            d.polygon([(16, y - 5), (21, y), (16, y + 5), (11, y)],
-                      fill=mid, outline=light)
-            d.point((16, y), fill=(255, 239, 184, 255))
-            d.line((7, y, 10, y), fill=light, width=1)
-            d.line((22, y, 25, y), fill=dark, width=1)
-    elif kind == "leather":
-        # Cross-wrapped dark grip with worn edges and small red thread stitches.
-        for y in range(-10, 140, 12):
-            d.line((5, y, 27, y + 10), fill=mix(dark, mid, 0.72), width=3)
-            d.line((5, y + 1, 27, y + 11), fill=light, width=1)
-            d.line((7, y + 5, 10, y + 7), fill=glow, width=1)
-        for y in (16, 60, 104):
-            d.polygon([(16, y - 4), (20, y), (16, y + 4), (12, y)],
-                      fill=glow, outline=light)
+        # Several broken, branching fault lines; no perfect center stripe.
+        for crack in range(4):
+            x = rng.randrange(6, 27)
+            y = rng.randrange(-8, 118)
+            steps = rng.randrange(18, 34)
+            points = []
+            for _ in range(steps):
+                points.append((x, y))
+                x = max(3, min(28, x + rng.choice((-2, -1, 0, 1, 2))))
+                y += rng.randrange(3, 7)
+            if len(points) > 2:
+                d.line(points, fill=(45, 3, 20, 255), width=rng.choice((3, 4, 5)))
+                d.line(points, fill=(150, 7, 42, 255), width=2)
+                for branch_at in rng.sample(range(3, len(points) - 3), 2):
+                    bx, by = points[branch_at]
+                    side = rng.choice((-1, 1))
+                    branch = [(bx, by), (bx + side * 3, by + 3),
+                              (bx + side * 5, by + 7), (bx + side * 8, by + 10)]
+                    d.line(branch, fill=(112, 6, 37, 255), width=2)
+                    d.line(branch[-2:], fill=glow, width=1)
+                for px0, py0 in points[::rng.randrange(4, 7)]:
+                    d.point((px0, py0), fill=(255, 170, 192, 255))
+        for _ in range(34):
+            x, y = rng.randrange(3, 29), rng.randrange(2, 126)
+            color = rng.choice(((65, 16, 33, 255), (112, 22, 50, 255),
+                                (192, 14, 55, 255), (18, 8, 19, 255)))
+            d.rectangle((x, y, min(31, x + rng.randrange(1, 3)),
+                         min(127, y + rng.randrange(1, 3))), fill=color)
 
-    # Chips and sparks make each atlas visibly hand-worked at game scale.
-    for _ in range(38):
-        x, y = rng.randrange(4, 28), rng.randrange(2, 126)
+    elif kind == "steel":
+        # Irregular blade facets, nicks, and diagonal polish marks.
+        for _ in range(34):
+            x, y = rng.randrange(2, 30), rng.randrange(2, 125)
+            length = rng.randrange(2, 8)
+            direction = rng.choice((-1, 1))
+            end = (max(1, min(30, x + direction * length)), min(127, y + rng.randrange(1, 5)))
+            color = rng.choice((light, mix(mid, light, 0.58), dark))
+            d.line((x, y, end[0], end[1]), fill=color, width=1)
+            if rng.random() < 0.35:
+                d.point((x, y + 1), fill=glow)
+        for y in (rng.randrange(14, 38), rng.randrange(54, 88), rng.randrange(96, 120)):
+            x = rng.randrange(7, 24)
+            d.line((x - 3, y, x, y - 2, x + 3, y + 1), fill=light, width=1)
+            d.point((x, y), fill=(245, 248, 255, 255))
+        # Short broken bevels only; no full-height bright edge.
+        for y in range(0, 128, 19):
+            if rng.random() < 0.65:
+                d.line((1, y + 2, 2, y + 5), fill=light, width=1)
+            if rng.random() < 0.65:
+                d.line((29, y + 8, 30, y + 11), fill=dark, width=1)
+
+    elif kind == "crimson":
+        # Jagged energy veins fork unpredictably and flare in small hot nodes.
+        for crack in range(3):
+            x = rng.randrange(8, 25)
+            y = rng.randrange(-4, 112)
+            points = []
+            for _ in range(rng.randrange(24, 39)):
+                points.append((x, y))
+                x = max(4, min(27, x + rng.choice((-3, -2, -1, 0, 1, 2, 3))))
+                y += rng.randrange(2, 6)
+            d.line(points, fill=(52, 2, 20, 255), width=rng.choice((4, 5, 6)))
+            d.line(points, fill=(174, 5, 44, 255), width=3)
+            d.line(points, fill=glow, width=1)
+            branch_points = rng.sample(range(4, len(points) - 3), 3)
+            for index in branch_points:
+                bx, by = points[index]
+                side = rng.choice((-1, 1))
+                branch = [(bx, by), (bx + side * 3, by + 3),
+                          (bx + side * 5, by + 5), (bx + side * 8, by + 6)]
+                d.line(branch, fill=(170, 7, 44, 255), width=2)
+                d.line(branch[-2:], fill=glow, width=1)
+            for index in branch_points:
+                bx, by = points[index]
+                d.rectangle((bx - 1, by - 1, bx + 1, by + 1), fill=(255, 217, 229, 255))
+        for _ in range(42):
+            x, y = rng.randrange(3, 29), rng.randrange(1, 127)
+            if rng.random() < 0.55:
+                d.point((x, y), fill=glow)
+            else:
+                d.line((x, y, x + rng.choice((-2, -1, 1, 2)), y + 1),
+                       fill=(194, 9, 55, 255), width=1)
+
+    elif kind == "gold":
+        # A few broken bronze collars and hand-cut runic etchings.
+        for y in (rng.randrange(8, 22), rng.randrange(47, 76), rng.randrange(98, 119)):
+            left = rng.randrange(3, 8)
+            right = rng.randrange(24, 29)
+            d.line((left, y, right, y + rng.choice((-1, 0, 1))), fill=dark, width=4)
+            d.line((left + 1, y - 1, right - 1, y - 1), fill=light, width=1)
+            for x in range(left + 2, right - 1, 5):
+                d.point((x, y + 1), fill=glow)
+        for _ in range(7):
+            x, y = rng.randrange(7, 23), rng.randrange(5, 124)
+            d.line((x, y - 3, x - 2, y, x, y + 3, x + 2, y),
+                   fill=light, width=1)
+            d.point((x, y), fill=(255, 239, 191, 255))
+        for _ in range(22):
+            x, y = rng.randrange(4, 28), rng.randrange(2, 126)
+            d.point((x, y), fill=rng.choice((dark, mid, light, glow)))
+
+    elif kind == "leather":
+        # Uneven cross-wrap with staggered wear and crimson stitches.
+        y = -8
+        while y < 136:
+            offset = rng.randrange(-4, 5)
+            d.line((4, y + offset, 28, y + 9 + offset),
+                   fill=mix(dark, mid, 0.72), width=rng.choice((2, 3, 4)))
+            d.line((5, y + offset - 1, 27, y + 8 + offset),
+                   fill=light, width=1)
+            for stitch in range(rng.randrange(2, 5)):
+                sx = rng.randrange(6, 27)
+                sy = y + offset + rng.randrange(1, 7)
+                d.point((sx, sy), fill=glow)
+            y += rng.randrange(9, 16)
+        for _ in range(14):
+            x, y = rng.randrange(4, 28), rng.randrange(2, 126)
+            d.rectangle((x, y, x + 1, y + 1), fill=light)
+
+    # Final scattered chips and tiny embers add pixel-scale detail.
+    for _ in range(46):
+        x, y = rng.randrange(2, 30), rng.randrange(1, 127)
         color = rng.choice((mid, light, glow, dark))
-        if rng.random() < 0.65:
+        if rng.random() < 0.7:
             d.point((x, y), fill=color)
         else:
-            d.rectangle((x, y, x + 1, min(127, y + 1)), fill=color)
+            d.rectangle((x, y, min(31, x + 1), min(127, y + 1)), fill=color)
     return im
-
 
 schemes = {
     "rift_staff": [
