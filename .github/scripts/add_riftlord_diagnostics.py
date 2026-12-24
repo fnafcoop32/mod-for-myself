@@ -23,7 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
 
-final class RiftlordDiagnostics {
+public final class RiftlordDiagnostics {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static volatile boolean enabled;
     private static long tickStartedAt;
@@ -86,24 +86,24 @@ final class RiftlordDiagnostics {
         return enabled;
     }
 
-    static void event(String tag, String details) {
+    public static void event(String tag, String details) {
         if (enabled) LOGGER.info("[RiftLord-DIAG] {} | {}", tag, details);
     }
 
-    static long begin(String tag, String details) {
+    public static long begin(String tag, String details) {
         if (!enabled) return -1L;
         long started = System.nanoTime();
         LOGGER.info("[RiftLord-DIAG] BEGIN {} | {}", tag, details);
         return started;
     }
 
-    static void finish(String tag, String details, long started) {
+    public static void finish(String tag, String details, long started) {
         if (started < 0L || !enabled) return;
         long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
         LOGGER.info("[RiftLord-DIAG] END {} | {} | elapsed={}ms", tag, details, elapsedMs);
     }
 
-    static void failure(String tag, String details, Throwable failure) {
+    public static void failure(String tag, String details, Throwable failure) {
         if (enabled) LOGGER.error("[RiftLord-DIAG] FAILURE {} | {}", tag, details, failure);
     }
 
@@ -236,6 +236,12 @@ piece_path = ROOT / "worldgen/RiftCitadelPiece.java"
 if not piece_path.is_file():
     raise SystemExit("RiftCitadelPiece.java is missing; refusing a partial diagnostic build.")
 piece = piece_path.read_text(encoding="utf-8")
+package_line = "package com.example.riftlord.worldgen;\n"
+import_line = "import com.example.riftlord.RiftlordDiagnostics;\n"
+if import_line not in piece:
+    if piece.count(package_line) != 1:
+        raise SystemExit("Cannot find RiftCitadelPiece package declaration for diagnostics import.")
+    piece = piece.replace(package_line, package_line + "\n" + import_line, 1)
 post_start = piece.find("public void postProcess(WorldGenLevel level")
 post_end = piece.find("\n    private Ctx context(", post_start)
 if post_start < 0 or post_end < 0:
