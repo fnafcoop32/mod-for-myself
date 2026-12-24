@@ -15,12 +15,12 @@ checks = {
     "RiftKunaiManager.java": ["player.getServer().overworld().getGameTime() + 300L", "now >= mark.expiresAt()"],
     "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);"],
     "RiftWolfRift.java": ["SpatialInstability.riftClosed(serverLevel)"],
-    "Abilities.java": ["READY.remove(id)", "SCYTHE_PULL_READY.remove(id)", "SCYTHE_SLASH_READY.remove(id)"],
+    "Abilities.java": ["READY.remove(id)", "SCYTHE_PULL_READY.remove(id)", "SCYTHE_SLASH_READY.remove(id)", "private static final int[] COOLDOWN = {20, 60, 300, 1200, 0, 12, 900}", "case 6 -> startCollapse(level, p, now)", "BlockParticleOption(ParticleTypes.BLOCK, state)", "tickCollapse(p, collapse, now)", "detonateCollapse(owner, level, center)"],
     "Phase.java": ["READY.remove(player.getUUID())"],
     "AbyssalAbilityManager.java": ["READY_AT.remove(id)"],
     "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)", "processPendingTransfers(server)", "PENDING_TRANSFERS.clear()", "BlockPos playerSpawn = center.offset(0, 0, -10)"],
     "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);", "witherSpawned", "EntityType.WITHER.create(overworld)", "data.spawnWither(level)"],
-    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE", "worldSlashCooldownPrompt", "new RiftWolfJumpPayload(1)", 'key("rift_ability", InputConstants.KEY_R)', "ABYSSAL_ECHO_KEY = KEYS[0]", "AbyssalAbilityManager.fullSet(mc.player)", "Abilities.fullSet(mc.player)", "new AbyssalAbilityPayload(2, -1)", "new UsePayload(0)"],
+    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE", "worldSlashCooldownPrompt", "new RiftWolfJumpPayload(1)", 'key("rift_ability", InputConstants.KEY_R)', 'key("collapse", InputConstants.KEY_C)', "ABYSSAL_ECHO_KEY = KEYS[0]", "AbyssalAbilityManager.fullSet(mc.player)", "Abilities.fullSet(mc.player)", "new AbyssalAbilityPayload(2, -1)", "new UsePayload(0)", "animation() == 9", "case 9 -> 42"],
     "WorldSlashCooldownPayload.java": ["world_slash_cooldown", "remainingTicks"],
     "RiftWolfJumpPayload.java": ["rift_wolf_jump", "press"],
     "RiftWolf.java": ["handleJumpRequest", "groundedForRiderJump", "performRuneJump"],
@@ -35,6 +35,20 @@ for filename, markers in checks.items():
     for marker in markers:
         if marker not in source:
             errors.append(f"{filename}: missing {marker!r}")
+
+# Collapse must have localized key/HUD labels in both supported languages.
+for locale, expected_key, expected_hud in (
+    ("ru_ru.json", "Коллапс пространства", "коллапс"),
+    ("en_us.json", "Spatial Collapse", "collapse"),
+):
+    try:
+        lang = json.loads((RES / "assets/riftlord/lang" / locale).read_text(encoding="utf-8"))
+        if lang.get("key.riftlord.collapse") != expected_key:
+            errors.append(f"{locale}: Collapse key label is missing")
+        if lang.get("hud.riftlord.collapse") != expected_hud:
+            errors.append(f"{locale}: Collapse HUD label is missing")
+    except Exception as exc:
+        errors.append(f"{locale}: {exc}")
 
 citadel_structure = (JAVA / "worldgen/RiftCitadelStructure.java").read_text(encoding="utf-8")
 citadel_piece = (JAVA / "worldgen/RiftCitadelPiece.java").read_text(encoding="utf-8")
@@ -113,4 +127,4 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
 
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.60 post-integration audit passed.")
+print("Rift Lord 1.0.61 post-integration audit passed.")
