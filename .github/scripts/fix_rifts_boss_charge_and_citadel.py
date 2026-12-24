@@ -375,10 +375,10 @@ wither_method = """    private void spawnWither(ServerLevel source) {
 """
 instability = instability_path.read_text(encoding="utf-8")
 if "private void spawnWither(ServerLevel source)" not in instability:
-    class_end = instability.rfind("\\n}")
+    class_end = instability.rfind(chr(10) + "}")
     if class_end < 0:
         raise SystemExit("Cannot locate SpatialInstability class closing brace.")
-    instability = instability[:class_end] + "\\n" + wither_method + instability[class_end:]
+    instability = instability[:class_end] + chr(10) + wither_method + instability[class_end:]
     instability_path.write_text(instability, encoding="utf-8")
 
 
