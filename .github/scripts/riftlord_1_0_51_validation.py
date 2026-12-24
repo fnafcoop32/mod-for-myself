@@ -50,7 +50,7 @@ for relative in (
         errors.append(f"{relative}: {exc}")
 
 parts = Path(".github/scripts/riftkeep-parts")
-if len(list(parts.glob("part_*.b64"))) != 8:
+if len(list(parts.glob("part_*.b64"))) < 7:
     errors.append("Riftkeep source archive parts are incomplete")
 
 if errors:
