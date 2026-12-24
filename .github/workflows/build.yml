@@ -209,13 +209,30 @@ jobs:
               gzip.decompress(base64.b64decode(encoded, validate=True)))
           PY
           python .github/scripts/add_curios_artifacts_and_echo.py
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("src/main/java/com/example/riftlord/Client.java")
+          source = path.read_text(encoding="utf-8")
+          fixes = (
+              ('key("slash", InputConstants.KEY_R)', 'key("slash", InputConstants.KEY_U)'),
+              ('key("abyssal_echo", InputConstants.KEY_N)', 'key("abyssal_echo", InputConstants.KEY_R)'),
+          )
+          for old, new in fixes:
+              if source.count(old) != 1:
+                  raise SystemExit(f"Expected one key mapping anchor, found {source.count(old)}: {old}")
+              source = source.replace(old, new, 1)
+          if 'key("slash", InputConstants.KEY_R)' in source or 'key("abyssal_echo", InputConstants.KEY_N)' in source:
+              raise SystemExit("Old conflicting Rift Echo key mapping remains.")
+          path.write_text(source, encoding="utf-8")
+          print("Rift Echo is now on R; normal slash moved to U.")
+          PY
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.58/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.59/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -296,7 +313,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.58
+          Версия мода: 1.0.59
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
