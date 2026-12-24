@@ -42,6 +42,10 @@ postprocess_start = citadel_piece.find("public void postProcess(")
 postprocess_body = citadel_piece[postprocess_start:postprocess_start + 4000] if postprocess_start >= 0 else ""
 if postprocess_start < 0 or "island(context(" not in postprocess_body or "keep(context(" not in postprocess_body:
     errors.append("Citadel chunk-sliced feature generation is missing")
+for marker in ("firstK = Math.max(0, -depth - c.ly1)", "c.minX(-13)", "c.minY(-11)",
+               "dxMin = Math.max(-radius, c.lx0 - tx)", "c.containsY(y)", "c.ly1 - baseY"):
+    if marker not in citadel_piece:
+        errors.append(f"Citadel per-chunk generation optimization is missing: {marker}")
 if "MIN_SPAWN_DISTANCE_CHUNKS" not in citadel_structure or "Optional.empty()" not in citadel_structure:
     errors.append("Citadel spawn-safety guard is missing")
 if "return Optional.of(new GenerationStub" not in citadel_structure:
@@ -89,6 +93,9 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
         if item.get("model", {}).get("model") != f"riftlord:item/{name}":
             errors.append(f"{name}: 1.21 item definition does not point to the fresh model")
         for element in model.get("elements", []):
+            rotation = element.get("rotation")
+            if rotation and float(rotation.get("angle", 0.0)) not in (-45.0, -22.5, 0.0, 22.5, 45.0):
+                errors.append(f"{name}: unsupported element rotation angle {rotation.get('angle')}")
             for face in element.get("faces", {}).values():
                 uv = face.get("uv", [])
                 if len(uv) != 4 or min(uv) < 0 or max(uv) > 16:
@@ -106,4 +113,4 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
 
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.55 post-integration audit passed.")
+print("Rift Lord 1.0.57 post-integration audit passed.")
