@@ -128,6 +128,24 @@ jobs:
           pathlib.Path(".github/scripts/abyssal_patch.py").write_bytes(gzip.decompress(base64.b64decode("".join(parts))))
           PY
           python .github/scripts/abyssal_patch.py
+          # NeoForge 1.21.1 exposes these registered sounds as Holder values;
+          # resolve them for Level.playSound and face the barrier rifts inward.
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("src/main/java/com/example/riftlord/AbyssalAbilityManager.java")
+          source = path.read_text(encoding="utf-8")
+          fixes = (
+              ("SoundEvents.TRIDENT_THROW,", "SoundEvents.TRIDENT_THROW.value(),"),
+              ("SoundEvents.RESPAWN_ANCHOR_DEPLETE,", "SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(),"),
+              ("(float)Math.toDegrees(angle) + 90.0F", "(float)Math.toDegrees(angle) - 90.0F"),
+          )
+          for old, new in fixes:
+              if source.count(old) != 1:
+                  raise SystemExit(f"Expected one generated Java anchor, found {source.count(old)}: {old}")
+              source = source.replace(old, new, 1)
+          path.write_text(source, encoding="utf-8")
+          print("NeoForge sound handles fixed; abyssal portals now face the target.")
+          PY
           python - <<'PY'
           import base64, gzip, pathlib
           encoded = pathlib.Path(".github/scripts/add_riftlord_soundscape.py.gz.b64").read_text().strip()
@@ -140,7 +158,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.44/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.45/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
