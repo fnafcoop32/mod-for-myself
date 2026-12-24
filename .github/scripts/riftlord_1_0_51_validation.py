@@ -7,7 +7,7 @@ RES = Path("src/main/resources")
 checks = {
     "RiftLord.java": ["RiftWorldgen.register(bus)"],
     "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)", "net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType"],
-    "worldgen/RiftCitadelStructure.java": ["return Optional.empty();"],
+    "worldgen/RiftCitadelStructure.java": ["return Optional.of(new GenerationStub"],
 
     "worldgen/RiftCitadelPiece.java": ["import com.example.riftlord.RiftWorldgen;"],
     "RiftMobs.java": ["private long despawnAtGameTime", 'tag.putLong("RiftDespawnAt", despawnAtGameTime)', "server.getGameTime() >= despawnAtGameTime"],
@@ -18,7 +18,9 @@ checks = {
     "Abilities.java": ["READY.remove(id)", "SCYTHE_PULL_READY.remove(id)", "SCYTHE_SLASH_READY.remove(id)"],
     "Phase.java": ["READY.remove(player.getUUID())"],
     "AbyssalAbilityManager.java": ["READY_AT.remove(id)"],
-    "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)"],
+    "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)", "processPendingTransfers(server)", "PENDING_TRANSFERS.clear()", "BlockPos playerSpawn = center.offset(0, 0, -10)"],
+    "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);", "witherSpawned", "EntityType.WITHER.create(overworld)", "data.spawnWither(level)"],
+    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE"],
 }
 errors = []
 for filename, markers in checks.items():
@@ -34,9 +36,11 @@ for filename, markers in checks.items():
 citadel_structure = (JAVA / "worldgen/RiftCitadelStructure.java").read_text(encoding="utf-8")
 citadel_piece = (JAVA / "worldgen/RiftCitadelPiece.java").read_text(encoding="utf-8")
 postprocess_start = citadel_piece.find("public void postProcess(")
-postprocess_body = citadel_piece[postprocess_start:postprocess_start + 500] if postprocess_start >= 0 else ""
-if postprocess_start < 0 or "return;" not in postprocess_body:
-    errors.append("Citadel piece block placement must remain disabled until worldgen regression is resolved")
+postprocess_body = citadel_piece[postprocess_start:postprocess_start + 4000] if postprocess_start >= 0 else ""
+if postprocess_start < 0 or "island(context(" not in postprocess_body or "keep(context(" not in postprocess_body:
+    errors.append("Citadel chunk-sliced feature generation is missing")
+if "Optional.empty()" in citadel_structure:
+    errors.append("Citadel generation is still disabled")
 
 stalker = (JAVA / "RiftStalkerManager.java").read_text(encoding="utf-8")
 if "MIN_RIFT_STAY" in stalker or "stayTicks <" in stalker:
@@ -56,6 +60,8 @@ for relative in (
             placement = data.get("placement", {})
             if placement.get("type") != "minecraft:random_spread" or placement.get("spacing", 0) <= placement.get("separation", 0):
                 errors.append("Rift Citadel structure-set placement is invalid")
+            if placement.get("spacing") != 20 or placement.get("separation") != 8:
+                errors.append("Rift Citadel test placement should use spacing 20 / separation 8")
     except Exception as exc:
         errors.append(f"{relative}: {exc}")
 
@@ -65,4 +71,4 @@ if len(list(parts.glob("v3_part_*.b64"))) != 13:
 
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.51 post-integration audit passed.")
+print("Rift Lord 1.0.53 post-integration audit passed.")
