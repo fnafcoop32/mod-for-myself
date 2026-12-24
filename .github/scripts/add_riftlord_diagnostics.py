@@ -133,7 +133,7 @@ final class RiftlordDiagnostics {
         if (measuredTicks % 200L == 0L) {
             event("SERVER_HEARTBEAT", "ticks=" + measuredTicks + " players="
                     + server.getPlayerList().getPlayers().size()
-                    + " levels=" + server.levelKeys().size());
+                    + " levels=" + server.getAllLevels().size());
         }
     }
 }
