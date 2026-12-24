@@ -329,7 +329,7 @@ def apply(root: Path) -> None:
         '        clearPortal(source);\n        BlockPos center = arenaCenter(player.getUUID());',
         '        clearPortal(source, player);\n        BlockPos center = arenaCenter(player.getUUID());')
     replace_once(p,
-        '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing, player);\n'
+        '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing);\n'
         '        } else {\n            destination = overworld.getSharedSpawnPos();',
         '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing, player);\n'
         '        } else {\n            destination = overworld.getSharedSpawnPos();')
