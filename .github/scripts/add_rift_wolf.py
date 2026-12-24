@@ -2051,3 +2051,145 @@ for locale, entries in {
     lang_path.write_text(json.dumps(lang_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 print("Rift Wolf v2 installed: owner recall animation, reusable call item, rune-assisted double jump, new model and hand-painted rune atlases.")
+
+
+# Keep the jump seal exactly at ground contact beneath the wolf's paws.
+summoning_java = JAVA / "RiftWolfSummoning.java"
+summoning_source = summoning_java.read_text(encoding="utf-8")
+old_rune_position = 'rune.moveTo(position.x, position.y - 0.38, position.z, yaw, 0.0F);'
+new_rune_position = 'rune.moveTo(position.x, position.y + 0.02, position.z, yaw, 0.0F);'
+if summoning_source.count(old_rune_position) != 1:
+    raise SystemExit("Could not locate unique jump-rune placement; refusing to move its height blindly.")
+summoning_java.write_text(summoning_source.replace(old_rune_position, new_rune_position, 1), encoding="utf-8")
+
+# A two-beat rune jump: the body compresses over the seal, then the hind legs kick away.
+model_java = JAVA / "RiftWolfModel.java"
+model_source = model_java.read_text(encoding="utf-8")
+old_phase = '''        float runeTicks = entity.getRuneJumpTicks();
+        float runePhase = runeTicks > 0 ? (15.0F - runeTicks) / 15.0F : 0.0F;
+        float runeKick = runeTicks > 0 ? Mth.sin(runePhase * (float)Math.PI) : 0.0F;'''
+new_phase = '''        float runeTicks = entity.getRuneJumpTicks();
+        float runeAge = runeTicks > 0 ? 15.0F - runeTicks : 0.0F;
+        float runeCrouch = runeTicks > 11
+                ? Mth.sin(Mth.clamp(runeAge / 4.0F, 0.0F, 1.0F) * Mth.HALF_PI) : 0.0F;
+        float runeKick = runeTicks > 0
+                ? Mth.sin(Mth.clamp((runeAge - 4.0F) / 11.0F, 0.0F, 1.0F) * (float)Math.PI) : 0.0F;'''
+if model_source.count(old_phase) != 1:
+    raise SystemExit("Could not locate unique rune jump animation phase block.")
+model_source = model_source.replace(old_phase, new_phase, 1)
+old_body = '''        body.xRot = -leap * 0.16F - runeKick * 0.32F
+                + recallCrouch * 0.24F - recallLeap * 0.24F
+                + 0.018F * Mth.sin(ageInTicks * 0.08F);'''
+new_body = '''        body.xRot = -leap * 0.16F + runeCrouch * 0.22F - runeKick * 0.40F
+                + recallCrouch * 0.24F - recallLeap * 0.24F
+                + 0.018F * Mth.sin(ageInTicks * 0.08F);'''
+if model_source.count(old_body) != 1:
+    raise SystemExit("Could not locate unique body animation assignment.")
+model_source = model_source.replace(old_body, new_body, 1)
+old_limbs = '''        if (runeTicks > 0) {
+            leftFront.xRot = -0.72F - runeKick * 0.30F;
+            rightFront.xRot = -0.72F - runeKick * 0.30F;
+            leftBack.xRot = 0.92F + runeKick * 0.20F;
+            rightBack.xRot = 0.92F + runeKick * 0.20F;
+        }'''
+new_limbs = '''        if (runeTicks > 0) {
+            // First fold and load the hind legs on the seal, then extend into the air.
+            leftFront.xRot = -0.18F + runeCrouch * 0.56F - runeKick * 0.72F;
+            rightFront.xRot = -0.18F + runeCrouch * 0.56F - runeKick * 0.72F;
+            leftBack.xRot = 0.16F - runeCrouch * 0.62F + runeKick * 1.08F;
+            rightBack.xRot = 0.16F - runeCrouch * 0.62F + runeKick * 1.08F;
+            tail.xRot -= runeCrouch * 0.12F;
+            tailTip.xRot += runeKick * 0.28F;
+        }'''
+if model_source.count(old_limbs) != 1:
+    raise SystemExit("Could not locate unique rune limb animation block.")
+model_source = model_source.replace(old_limbs, new_limbs, 1)
+model_java.write_text(model_source, encoding="utf-8")
+
+# Redraw the portal as a deep, irregular tear with several layers of black stone,
+# a narrow incandescent core, broken rune chains, and detached splinters.
+portal = Image.new("RGBA", (128, 192), (0, 0, 0, 0))
+pd = ImageDraw.Draw(portal)
+
+# Soft wine-red halo kept close to the wound rather than filling the whole sprite.
+for width, color in [(26, (30, 2, 12, 45)), (18, (76, 3, 21, 64)), (10, (132, 5, 28, 72))]:
+    pd.line([(64, 4), (54, 25), (72, 43), (51, 64), (69, 87),
+             (48, 108), (66, 131), (50, 154), (62, 187)],
+            fill=color, width=width, joint="curve")
+
+# Broken, asymmetrical obsidian silhouette.
+outer = [
+    (57,3),(75,10),(84,23),(79,37),(98,47),(88,61),(109,74),(94,90),
+    (106,107),(89,121),(99,139),(81,151),(73,184),(58,169),(45,187),
+    (38,163),(21,151),(33,132),(15,116),(29,98),(12,81),(31,65),
+    (17,49),(37,37),(29,20),(46,13)
+]
+inner = [
+    (61,17),(72,28),(66,41),(80,56),(67,72),(81,87),(66,103),(76,119),
+    (62,134),(60,161),(49,143),(55,126),(42,110),(56,93),(42,77),
+    (56,61),(45,45),(56,33)
+]
+pd.polygon(outer, fill=(8,7,11,245))
+pd.line(outer+[outer[0]], fill=(44,29,33,255), width=9, joint="curve")
+pd.line(outer+[outer[0]], fill=(103,5,26,255), width=3, joint="curve")
+pd.polygon(inner, fill=(1,1,4,252))
+pd.line(inner+[inner[0]], fill=(121,5,29,255), width=4, joint="curve")
+pd.line(inner+[inner[0]], fill=(235,14,47,255), width=1, joint="curve")
+
+# Plates have bevel highlights on one side and deep seams on the other.
+for pts in [
+    [(18,35),(7,28),(12,57),(26,65),(30,52)],
+    [(101,28),(121,20),(112,51),(96,58),(91,43)],
+    [(14,91),(3,81),(10,116),(26,124),(31,107)],
+    [(107,104),(125,98),(114,131),(97,139),(93,120)],
+    [(34,151),(22,165),(41,180),(52,164)],
+    [(84,151),(104,165),(84,185),(72,164)]
+]:
+    pd.polygon(pts, fill=(14,12,17,255))
+    pd.line(pts+[pts[0]], fill=(61,39,42,255), width=2)
+    pd.line(pts[1:3], fill=(149,6,33,255), width=2)
+    pd.line(pts[2:4], fill=(3,3,6,255), width=2)
+
+# A split, uneven red core; no flat straight line.
+crack = [(64,8),(55,27),(68,43),(53,59),(67,76),(49,94),
+         (62,110),(47,129),(59,146),(50,176)]
+pd.line(crack, fill=(77,2,19,255), width=11, joint="curve")
+pd.line(crack, fill=(166,4,31,255), width=6, joint="curve")
+pd.line(crack, fill=(255,25,58,255), width=2, joint="curve")
+pd.line([(63,12),(60,29),(68,43),(62,59)], fill=(255,116,117,220), width=1)
+for cx, cy in [(58,28),(67,76),(50,94),(62,110),(55,146)]:
+    pd.polygon([(cx-7,cy-2),(cx,cy-9),(cx+6,cy),(cx,cy+8)],
+               fill=(106,4,24,235), outline=(222,9,40,255))
+    pd.line([(cx-4,cy+2),(cx,cy-5),(cx+4,cy+1)], fill=(255,66,82,255), width=2)
+
+# Rune links on the frame; each one is partly broken as if the portal is tearing apart.
+def portal_glyph(draw, x, y, flip=False, scale=1):
+    points = [(0,0),(6,6),(1,13),(10,13),(16,7),(11,0)]
+    if flip: points = [(16-a,b) for a,b in points]
+    points = [(x+a*scale,y+b*scale) for a,b in points]
+    draw.line(points, fill=(72,2,17,255), width=5*scale, joint="curve")
+    draw.line(points, fill=(199,8,39,255), width=2*scale, joint="curve")
+    draw.line(points, fill=(255,58,76,255), width=max(1,scale))
+    draw.point((x+8*scale,y+7*scale), fill=(255,167,158,255))
+
+for x,y,flip in [(9,11,False),(99,9,True),(4,137,True),(104,146,False),
+                 (30,5,False),(83,176,True),(7,72,False),(111,75,True)]:
+    portal_glyph(pd,x,y,flip)
+
+# Individual chips and splinters float just outside the jagged edge.
+for i in range(46):
+    left_side = rng.random() < 0.5
+    x = rng.randint(2, 25) if left_side else rng.randint(102, 126)
+    y = rng.randint(3, 188)
+    pts = [(x,y),(x+rng.randint(-5,5),y+rng.randint(3,9)),
+           (x+rng.randint(2,8),y+rng.randint(-2,5))]
+    pd.polygon(pts, fill=rng.choice([(12,10,15,250),(38,9,20,255),
+                                     (91,4,23,255),(145,5,31,240)]))
+    if i % 4 == 0:
+        pd.line(pts[:2], fill=(255,37,62,240), width=1)
+
+portal_dir = ASSETS / "textures/entity"
+portal_dir.mkdir(parents=True, exist_ok=True)
+portal.save(portal_dir / "rift_wolf_rift.png")
+
+print("Rift Wolf v2.1 polish applied: jump rune aligned to ground, two-beat rune kick, and a deeper hand-painted wolf rift.")
