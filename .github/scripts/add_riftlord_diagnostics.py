@@ -131,9 +131,11 @@ final class RiftlordDiagnostics {
                     + server.getPlayerList().getPlayers().size());
         }
         if (measuredTicks % 200L == 0L) {
+            int levelCount = 0;
+            for (var ignored : server.getAllLevels()) levelCount++;
             event("SERVER_HEARTBEAT", "ticks=" + measuredTicks + " players="
                     + server.getPlayerList().getPlayers().size()
-                    + " levels=" + server.getAllLevels().size());
+                    + " levels=" + levelCount);
         }
     }
 }
