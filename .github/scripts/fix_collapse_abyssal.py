@@ -131,7 +131,7 @@ for filename, key_label in (("ru_ru.json", "Коллапс пространст�
     path = LANG / filename
     data = json.loads(path.read_text(encoding="utf-8"))
     data["key.riftlord.collapse"] = key_label
-    data["hud.riftlord.collapse"] = "Коллапс" if filename == "ru_ru.json" else "Collapse"
+    data["hud.riftlord.collapse"] = "коллапс" if filename == "ru_ru.json" else "collapse"
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 print("Collapse moved to full Abyss armor only; dedicated C key, 45s cooldown, validated server dispatch, safe explosion sound.")
