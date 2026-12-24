@@ -272,7 +272,7 @@ jobs:
               lang_path = Path("src/main/resources/assets/riftlord/lang") / filename
               language = json.loads(lang_path.read_text(encoding="utf-8"))
               language["key.riftlord.rift_ability"] = label
-              lang_path.write_text(json.dumps(language, ensure_ascii=False, indent=2) + "\\n",
+              lang_path.write_text(json.dumps(language, ensure_ascii=False, indent=2) + chr(10),
                                    encoding="utf-8")
           print("R routes normal slash or Rift Echo by the equipped armor set; one fresh key mapping only.")
           PY
