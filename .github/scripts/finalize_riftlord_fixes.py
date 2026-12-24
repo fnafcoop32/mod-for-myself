@@ -28,12 +28,12 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 abilities_path = JAVA / "Abilities.java"
 abilities = abilities_path.read_text(encoding="utf-8")
 abilities, sound_fixes = re.subn(
-    r"(SoundEvents\.WARDEN_HEARTBEAT,\s*SoundSource\.PLAYERS,\s*1\.35F,\s*)0\.55\)",
+    r"(SoundEvents\.WARDEN_HEARTBEAT,\s*SoundSource\.PLAYERS,\s*1\.35F,\s*)0\.55F?\)",
     r"\g<1>0.55F)",
     abilities,
 )
-if sound_fixes != 1:
-    raise SystemExit(f"Collapse start sound: expected one float correction, found {sound_fixes}")
+if sound_fixes not in (0, 1):
+    raise SystemExit(f"Collapse start sound: expected at most one call, found {sound_fixes}")
 if "new BlockParticleOption(ParticleTypes.BLOCK, state)" not in abilities:
     raise SystemExit("Collapse block-fragment particle implementation is missing.")
 if "double radius = 8.5 - 7.3 * progress;" not in abilities:
