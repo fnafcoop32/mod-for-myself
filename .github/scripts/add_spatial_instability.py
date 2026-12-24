@@ -204,6 +204,21 @@ def apply(root: Path) -> None:
         '        else if (pull.openRifts.remove(id)) SpatialInstability.riftClosed(pull.owner);\n'
         '        float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));')
 
+    p = java / "Abilities.java"
+    replace_once(p,
+        '        boolean collapsing;\n',
+        '        boolean collapsing;\n        boolean instabilityClosed;\n')
+    replace_once(p,
+        '    private static void clearDomain(Domain domain) {\n        discardVisuals(domain.visuals);',
+        '    private static void clearDomain(Domain domain) {\n'
+        '        if (!domain.instabilityClosed) {\n'
+        '            Player owner = domain.level.getServer().getPlayerList().getPlayer(domain.ownerId);\n'
+        '            if (owner != null) SpatialInstability.riftClosed(owner);\n'
+        '            else SpatialInstability.riftClosedNear(domain.level, domain.center, 64.0);\n'
+        '            domain.instabilityClosed = true;\n'
+        '        }\n'
+        '        discardVisuals(domain.visuals);')
+
     p = java / "Phase.java"
     replace_once(p,
         '        STATES.put(p.getUUID(), s);\n        Abilities.playPose(p, 5);',
