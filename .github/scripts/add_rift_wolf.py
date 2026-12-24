@@ -2193,3 +2193,13 @@ portal_dir.mkdir(parents=True, exist_ok=True)
 portal.save(portal_dir / "rift_wolf_rift.png")
 
 print("Rift Wolf v2.1 polish applied: jump rune aligned to ground, two-beat rune kick, and a deeper hand-painted wolf rift.")
+
+
+# Entity is abstract at this hook; RiftWolfRift must define its own synced fields without super().
+rift_entity_java = JAVA / "RiftWolfRift.java"
+rift_entity_source = rift_entity_java.read_text(encoding="utf-8")
+bad_super = "        super.defineSynchedData(builder);\n"
+if rift_entity_source.count(bad_super) != 1:
+    raise SystemExit("Expected one abstract Entity defineSynchedData super call in RiftWolfRift.")
+rift_entity_java.write_text(rift_entity_source.replace(bad_super, "", 1), encoding="utf-8")
+print("RiftWolfRift synced-data definition corrected for direct Entity subclass.")
