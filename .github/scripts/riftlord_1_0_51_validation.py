@@ -1,0 +1,58 @@
+from pathlib import Path
+import json
+
+JAVA = Path("src/main/java/com/example/riftlord")
+RES = Path("src/main/resources")
+
+checks = {
+    "RiftLord.java": ["RiftWorldgen.register(bus)"],
+    "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)"],
+    "RiftMobs.java": ["private long despawnAtGameTime", 'tag.putLong("RiftDespawnAt", despawnAtGameTime)', "server.getGameTime() >= despawnAtGameTime"],
+    "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F", "READY_AT.remove(id)"],
+    "RiftKunaiManager.java": ["player.getServer().overworld().getGameTime() + 300L", "now >= mark.expiresAt()"],
+    "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);"],
+    "RiftWolfRift.java": ["SpatialInstability.riftClosed(serverLevel)"],
+    "Abilities.java": ["READY.remove(id)", "SCYTHE_PULL_READY.remove(id)", "SCYTHE_SLASH_READY.remove(id)"],
+    "Phase.java": ["READY.remove(player.getUUID())"],
+    "AbyssalAbilityManager.java": ["READY_AT.remove(id)"],
+    "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)"],
+}
+errors = []
+for filename, markers in checks.items():
+    path = JAVA / filename
+    if not path.is_file():
+        errors.append(f"missing Java file: {path}")
+        continue
+    source = path.read_text(encoding="utf-8")
+    for marker in markers:
+        if marker not in source:
+            errors.append(f"{filename}: missing {marker!r}")
+
+stalker = (JAVA / "RiftStalkerManager.java").read_text(encoding="utf-8")
+if "MIN_RIFT_STAY" in stalker or "stayTicks <" in stalker:
+    errors.append("obsolete minimum arena-stay restriction remains")
+
+for relative in (
+    "worldgen/structure/rift_citadel.json",
+    "worldgen/structure_set/rift_citadel.json",
+):
+    path = RES / "data/riftlord" / relative
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if relative.endswith("structure/rift_citadel.json"):
+            if data.get("type") != "riftlord:rift_citadel":
+                errors.append("Rift Citadel structure type mismatch")
+        else:
+            placement = data.get("placement", {})
+            if placement.get("type") != "minecraft:random_spread" or placement.get("spacing", 0) <= placement.get("separation", 0):
+                errors.append("Rift Citadel structure-set placement is invalid")
+    except Exception as exc:
+        errors.append(f"{relative}: {exc}")
+
+parts = Path(".github/scripts/riftkeep-parts")
+if len(list(parts.glob("part_*.b64"))) != 8:
+    errors.append("Riftkeep source archive parts are incomplete")
+
+if errors:
+    raise SystemExit("\n".join(errors))
+print("Rift Lord 1.0.51 post-integration audit passed.")
