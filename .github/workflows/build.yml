@@ -186,6 +186,7 @@ jobs:
               path.write_text(source, encoding="utf-8")
           PY
           python .github/scripts/fix_rifts_boss_charge_and_citadel.py
+          # Drop all OBJ/MTL and old atlases, then install only vanilla 3D item JSON models.
           python .github/scripts/rebuild_weapon_assets_from_scratch.py
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
