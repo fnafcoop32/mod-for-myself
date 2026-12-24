@@ -154,13 +154,15 @@ jobs:
           python .github/scripts/add_riftlord_soundscape.py
           python .github/scripts/fix_abyssal_portal_selection.py
           python .github/scripts/fix_abyssal_blade_rmb_and_scythe_slash.py
+          python .github/scripts/add_spatial_instability.py
+          python .github/scripts/apply_abyssal_stalker_bundle.py
           python .github/scripts/final_build_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.48/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.49/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -192,7 +194,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.48
+          Версия мода: 1.0.49
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
@@ -213,6 +215,18 @@ jobs:
           - `.github/scripts` — генераторы и патчи сборки.
           - `.github/workflows` — workflow автоматической сборки.
           - `riftlord_src.zip`, `riftlord_source_updated.zip` — исходные архивы, используемые для подготовки.
+
+          ## Пространственная нестабильность
+
+          - Каждая успешно применённая способность добавляет 1 очко.
+          - Закрытие каждого отдельного разлома снимает 2 очка.
+          - Значение сохраняется отдельно для каждого игрока и ограничено диапазоном 0–100.
+          - При росте значения усиливаются только визуальные и звуковые искажения; отдельного усиленного режима и боевых баффов нет.
+
+          ## Обновлённые модели
+
+          - Броня Бездны использует отдельную 3D-геометрию, плащ и табард с анимацией.
+          - Скиталец использует обновлённую высокую модель и отдельную glow-текстуру.
           EOF
           (cd dist && zip -qr riftlord-full-project.zip riftlord-full-project)
       - uses: actions/upload-artifact@v4
