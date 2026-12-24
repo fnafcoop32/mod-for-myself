@@ -27,13 +27,12 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 #    immediately preceding final visual pass and are audited below.
 abilities_path = JAVA / "Abilities.java"
 abilities = abilities_path.read_text(encoding="utf-8")
-abilities, sound_fixes = re.subn(
-    r"(SoundEvents\.WARDEN_HEARTBEAT,\s*SoundSource\.PLAYERS,\s*1\.35F,\s*)0\.55F?\)",
-    r"\g<1>0.55F)",
-    abilities,
-)
-if sound_fixes not in (0, 1):
-    raise SystemExit(f"Collapse start sound: expected at most one call, found {sound_fixes}")
+sound_fix = "SoundSource.PLAYERS, 1.35F, 0.55);"
+sound_count = abilities.count(sound_fix)
+if sound_count > 1:
+    raise SystemExit(f"Collapse start sound: ambiguous legacy literals, found {sound_count}")
+if sound_count == 1:
+    abilities = abilities.replace(sound_fix, "SoundSource.PLAYERS, 1.35F, 0.55F)", 1)
 if "new BlockParticleOption(ParticleTypes.BLOCK, state)" not in abilities:
     raise SystemExit("Collapse block-fragment particle implementation is missing.")
 if "double radius = 8.5 - 7.3 * progress;" not in abilities:
