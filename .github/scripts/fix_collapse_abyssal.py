@@ -64,8 +64,8 @@ replace_once(
 
 replace_once(
     abilities,
-    "SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 1.35F, 0.55);",
-    "SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 1.35F, 0.55F);",
+    "SoundEvents.WARDEN_HEARTBEAT,\n                SoundSource.PLAYERS, 1.35F, 0.55);",
+    "SoundEvents.WARDEN_HEARTBEAT,\n                SoundSource.PLAYERS, 1.35F, 0.55F);",
     "float sound pitch for Collapse charge",
 )
 
