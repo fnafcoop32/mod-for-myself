@@ -97,8 +97,8 @@ checks = {
     ],
     "RiftMobClientModels.java": [
         'private final ModelPart root, head, body, leftArm, rightArm, leftLeg, rightLeg, mantle, robe',
-        'root.getChild("robe")',
-        'addLayer(RiftMobClientModels.glow(this, "rift_stalker"))',
+        'this.robe = root.getChild("robe")',
+        'this.addLayer(RiftMobClientModels.glow(this, "rift_stalker"));',
         'poseStack.scale(0.889F, 0.889F, 0.889F)',
     ],
     "SpatialInstability.java": [
