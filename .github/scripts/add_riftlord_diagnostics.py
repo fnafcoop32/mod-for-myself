@@ -222,8 +222,8 @@ riftlord_path.write_text(source, encoding="utf-8")
 wolf_path = ROOT / "RiftWolf.java"
 wolf = wolf_path.read_text(encoding="utf-8")
 for old, tag in (
-    ("            queuedJumpVelocity = 0.84;\\n", "FIRST"),
-    ("            queuedJumpVelocity = 1.05;\\n", "RUNE"),
+    ("            queuedJumpVelocity = 0.84;\n", "FIRST"),
+    ("            queuedJumpVelocity = 1.05;\n", "RUNE"),
 ):
     new = old + f'''            RiftlordDiagnostics.event("WOLF_JUMP_REQUEST",
                     "kind={tag} jumpsUsed=" + jumpsUsed + " pos=" + blockPosition()
@@ -250,7 +250,7 @@ if not piece_path.is_file():
     raise SystemExit("RiftCitadelPiece.java is missing; refusing a partial diagnostic build.")
 piece = piece_path.read_text(encoding="utf-8")
 post_start = piece.find("public void postProcess(WorldGenLevel level")
-post_end = piece.find("\\n    private Ctx context(", post_start)
+post_end = piece.find("\n    private Ctx context(", post_start)
 if post_start < 0 or post_end < 0:
     raise SystemExit("Cannot locate the Citadel postProcess method boundaries.")
 post = piece[post_start:post_end]
@@ -279,7 +279,7 @@ piece_path.write_text(piece, encoding="utf-8")
 # Fail closed on missing expected instrumentation so a JAR cannot silently omit
 # the requested diagnostic coverage.
 checks = {
-    "command": "Commands.literal(\\"debug\\")",
+    "command": "Commands.literal(\"debug\")",
     "wolf request": 'event("WOLF_JUMP_REQUEST"',
     "wolf applied": 'event("WOLF_JUMP_APPLIED"',
     "citadel timing": 'begin("CITADEL_POST_PROCESS"',
