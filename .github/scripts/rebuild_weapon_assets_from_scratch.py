@@ -100,14 +100,16 @@ def make_texture(name):
             raise SystemExit(f"{name}: invalid fresh texture atlas")
 
 def cube(start, end, tile, rotation=None):
-    u0 = tile * 32
+    # Minecraft block-model UVs are measured on a 16x16 model grid,
+    # even when the PNG itself is 128x128. Each 32px atlas tile is 4 UV units.
+    u0 = tile * 4.0
     uv = {
-        "north": [u0, 0, u0 + 32, 128],
-        "south": [u0, 0, u0 + 32, 128],
-        "east": [u0 + 8, 0, u0 + 24, 128],
-        "west": [u0 + 8, 0, u0 + 24, 128],
-        "up": [u0, 54, u0 + 32, 74],
-        "down": [u0, 54, u0 + 32, 74],
+        "north": [u0, 0, u0 + 4, 16],
+        "south": [u0, 0, u0 + 4, 16],
+        "east": [u0 + 1, 0, u0 + 3, 16],
+        "west": [u0 + 1, 0, u0 + 3, 16],
+        "up": [u0, 6.75, u0 + 4, 9.25],
+        "down": [u0, 6.75, u0 + 4, 9.25],
     }
     faces = {face: {"uv": coords, "texture": "#layer0"} for face, coords in uv.items()}
     element = {"from": start, "to": end, "faces": faces, "shade": True}
@@ -223,7 +225,7 @@ for name in NAMES:
             if face.get("texture") != "#layer0":
                 raise SystemExit(f"{name}: a face references a missing texture slot.")
             uv = face.get("uv", [])
-            if len(uv) != 4 or min(uv) < 0 or max(uv) > 128:
+            if len(uv) != 4 or min(uv) < 0 or max(uv) > 16:
                 raise SystemExit(f"{name}: invalid UV coordinates {uv}.")
     texture = TEXTURES / f"{name}.png"
     with Image.open(texture) as image:
@@ -235,4 +237,4 @@ for name in NAMES:
     if not (ITEMS / f"{name}.json").is_file():
         raise SystemExit(f"{name}: native 1.21 item model definition is missing.")
 
-print("Rebuilt Rift Staff, Rift Kunai and Rift Scythe from scratch: new 3D JSON geometry and 128x128 textures; OBJ/MTL assets removed; abilities untouched.")
+print("Rebuilt Rift Staff, Rift Kunai and Rift Scythe from scratch: new 3D JSON geometry and 128x128 textures with valid 0..16 model UVs; OBJ/MTL assets removed; abilities untouched.")
