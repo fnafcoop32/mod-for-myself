@@ -7,6 +7,7 @@ RES = Path("src/main/resources")
 checks = {
     "RiftLord.java": ["RiftWorldgen.register(bus)"],
     "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)", "net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType"],
+    "worldgen/RiftCitadelPiece.java": ["import com.example.riftlord.RiftWorldgen;"],
     "RiftMobs.java": ["private long despawnAtGameTime", 'tag.putLong("RiftDespawnAt", despawnAtGameTime)', "server.getGameTime() >= despawnAtGameTime"],
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F", "READY_AT.remove(id)"],
     "RiftKunaiManager.java": ["player.getServer().overworld().getGameTime() + 300L", "now >= mark.expiresAt()"],
