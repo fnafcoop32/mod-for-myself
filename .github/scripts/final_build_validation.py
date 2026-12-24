@@ -25,7 +25,6 @@ checks = {
         "out.accept(RIFT_STALKER_SPAWN_EGG.get())",
         "e.put(RIFT_STALKER.get(),",
         "ctx.enqueueWork",
-        "SpatialInstabilityPayload.TYPE",
     ],
     "Client.java": [
         "StalkerRenderer::new",
@@ -34,8 +33,6 @@ checks = {
         "StormClient.render(event)",
         "ScytheRiftClient.init()",
         "new AbyssalArmorLayer(playerRenderer)",
-        "НЕСТАБИЛЬНОСТЬ",
-        "acceptSpatialInstability",
     ],
     "RiftArenaManager.java": [
         "ARENA_RADIUS = 36",
@@ -102,14 +99,12 @@ checks = {
         'poseStack.scale(0.889F, 0.889F, 0.889F)',
     ],
     "SpatialInstability.java": [
+        "extends SavedData",
+        "getServer().overworld()",
         "static final int MAX = 100",
         "void riftClosed(Player player)",
+        "Heightmap.Types.MOTION_BLOCKING",
         "ParticleTypes.REVERSE_PORTAL",
-    ],
-    "SpatialInstabilityPayload.java": [
-        "spatial_instability",
-        "StreamCodec.composite",
-        "ByteBufCodecs.VAR_INT",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
@@ -160,11 +155,27 @@ required_files = [
     "AbyssalArmorLayer.java",
     "RiftMobClientModels.java",
     "SpatialInstability.java",
-    "SpatialInstabilityPayload.java",
 ]
 for filename in required_files:
     if not (JAVA / filename).is_file():
         errors.append(f"{JAVA / filename}: file is missing")
+
+spatial_source = (JAVA / "SpatialInstability.java").read_text(encoding="utf-8")
+if "getPersistentData()" in spatial_source or "extends SavedData" not in spatial_source:
+    errors.append("Spatial instability must be stored as world SavedData, not player persistent data")
+client_source = (JAVA / "Client.java").read_text(encoding="utf-8")
+if "НЕСТАБИЛЬНОСТЬ" in client_source or "acceptSpatialInstability" in client_source:
+    errors.append("The player HUD instability counter must be removed")
+if (JAVA / "SpatialInstabilityPayload.java").exists():
+    errors.append("Obsolete player instability network payload must not be present")
+abilities_source = (JAVA / "Abilities.java").read_text(encoding="utf-8")
+if "if (id == 3) SpatialInstability.add(p);" not in abilities_source:
+    errors.append("Slash abilities must not add spatial instability; only territory activation adds from this handler")
+if "FLYING.add(slash);\n        SpatialInstability.add(player);" in abilities_source:
+    errors.append("Scythe air slash must not add spatial instability")
+abyssal_source = (JAVA / "AbyssalAbilityManager.java").read_text(encoding="utf-8")
+if "firstPortal" in abyssal_source or "launchBlade(state, index)" not in abyssal_source:
+    errors.append("Abyssal sword must launch from one selected portal without choosing a second")
 
 required_resources = [
     "data/riftlord/recipe/rift_kunai.json",
