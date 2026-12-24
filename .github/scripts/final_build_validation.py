@@ -25,6 +25,7 @@ checks = {
         "out.accept(RIFT_STALKER_SPAWN_EGG.get())",
         "e.put(RIFT_STALKER.get(),",
         "ctx.enqueueWork",
+        "SpatialInstabilityPayload.TYPE",
     ],
     "Client.java": [
         "StalkerRenderer::new",
@@ -33,6 +34,8 @@ checks = {
         "StormClient.render(event)",
         "ScytheRiftClient.init()",
         "new AbyssalArmorLayer(playerRenderer)",
+        "НЕСТАБИЛЬНОСТЬ",
+        "acceptSpatialInstability",
     ],
     "RiftArenaManager.java": [
         "ARENA_RADIUS = 36",
@@ -84,14 +87,28 @@ checks = {
         "PartPose.offset(0.0F, -4.6F, 2.35F)",
     ],
     "AbyssalArmorLayer.java": [
-        "model.head, headBase, headGlow",
-        "model.body, bodyBase, bodyGlow",
-        "model.rightArm, armBase, armGlow",
-        "model.leftArm, armBase, armGlow",
-        "model.rightLeg, legBase, legGlow",
-        "model.leftLeg, bootBase, bootGlow",
+        'private final ModelPart tabard, tabardGlow, cape, capeGlow',
+        'bodyBase.getChild("body_tabard")',
+        'bodyBase.getChild("body_cape")',
+        'cape.xRot = 0.10F + wind + drift * 0.85F',
+        'renderAttached(poseStack, buffers, packedLight, model.head, headBase, headGlow)',
         "EquipmentSlot.HEAD",
         "LayerDefinition.create(mesh, 128, 128)",
+    ],
+    "RiftMobClientModels.java": [
+        'private final ModelPart root, head, body, leftArm, rightArm, leftLeg, rightLeg, mantle, robe',
+        'root.getChild("robe")',
+        'addLayer(RiftMobClientModels.glow(this, "rift_stalker"))',
+        'poseStack.scale(0.889F, 0.889F, 0.889F)',
+    ],
+    "SpatialInstability.java": [
+        "static final int MAX = 100",
+        "void riftClosed(Player player)",
+        "ParticleTypes.REVERSE_PORTAL",
+    ],
+    "SpatialInstabilityPayload.java": [
+        "spatial_instability",
+        "SpatialInstabilityPayload::value",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
@@ -111,6 +128,7 @@ checks = {
         "BlockStateProperties.WATERLOGGED",
         "active.collapsing = true",
                 "chaoticSlashPoint(f, s)",
+        "openRifts",
         "setInvisible(true)",
     ],
 }
@@ -139,6 +157,9 @@ required_files = [
     "ScytheRiftPayload.java",
     "ScytheRiftClient.java",
     "AbyssalArmorLayer.java",
+    "RiftMobClientModels.java",
+    "SpatialInstability.java",
+    "SpatialInstabilityPayload.java",
 ]
 for filename in required_files:
     if not (JAVA / filename).is_file():
@@ -167,6 +188,11 @@ required_resources = [
     "assets/riftlord/textures/block/netherite_refinery_side.png",
     "assets/riftlord/textures/block/netherite_refinery_top.png",
     "assets/riftlord/textures/entity/rift_stalker.png",
+    "assets/riftlord/textures/entity/rift_stalker_glow.png",
+    "assets/riftlord/textures/item/abyssal_helmet.png",
+    "assets/riftlord/textures/item/abyssal_chestplate.png",
+    "assets/riftlord/textures/item/abyssal_leggings.png",
+    "assets/riftlord/textures/item/abyssal_boots.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry.png",
     "assets/riftlord/textures/models/armor/blood_monarch_geometry_glow.png",
     "assets/riftlord/textures/models/armor/abyssal_geometry.png",
