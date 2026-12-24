@@ -471,8 +471,10 @@ piece = piece_path.read_text(encoding="utf-8")
 arena = arena_path.read_text(encoding="utf-8")
 instability = instability_path.read_text(encoding="utf-8")
 client = client_path.read_text(encoding="utf-8")
-if "Optional.of(new GenerationStub" not in structure or "Optional.empty()" in structure:
-    raise SystemExit("Citadel generation remains disabled.")
+if "Optional.of(new GenerationStub" not in structure:
+    raise SystemExit("Citadel generation is disabled.")
+if "Optional.empty()" in structure and "MIN_SPAWN_DISTANCE_CHUNKS" not in structure:
+    raise SystemExit("Citadel spawn-safety guard is missing.")
 if "island(context(" not in piece or "keep(context(" not in piece:
     raise SystemExit("Citadel vertical-slice generation calls are missing.")
 portal_start = arena.find("static void portalContact(ServerPlayer player, BlockPos touchedPos)")
