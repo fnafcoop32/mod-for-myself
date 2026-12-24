@@ -20,7 +20,7 @@ checks = {
     "AbyssalAbilityManager.java": ["READY_AT.remove(id)"],
     "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)", "processPendingTransfers(server)", "PENDING_TRANSFERS.clear()", "BlockPos playerSpawn = center.offset(0, 0, -10)"],
     "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);", "witherSpawned", "EntityType.WITHER.create(overworld)", "data.spawnWither(level)"],
-    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE", "worldSlashCooldownPrompt", "new RiftWolfJumpPayload(1)", 'key("slash", InputConstants.KEY_U)', 'key("abyssal_echo", InputConstants.KEY_R)'],
+    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE", "worldSlashCooldownPrompt", "new RiftWolfJumpPayload(1)", 'key("rift_ability", InputConstants.KEY_R)', "ABYSSAL_ECHO_KEY = KEYS[0]", "AbyssalAbilityManager.fullSet(mc.player)", "Abilities.fullSet(mc.player)", "new AbyssalAbilityPayload(2, -1)", "new UsePayload(0)"],
     "WorldSlashCooldownPayload.java": ["world_slash_cooldown", "remainingTicks"],
     "RiftWolfJumpPayload.java": ["rift_wolf_jump", "press"],
     "RiftWolf.java": ["handleJumpRequest", "groundedForRiderJump", "performRuneJump"],
@@ -113,4 +113,4 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
 
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.59 post-integration audit passed.")
+print("Rift Lord 1.0.60 post-integration audit passed.")
