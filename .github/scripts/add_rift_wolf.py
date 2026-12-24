@@ -1062,3 +1062,992 @@ for locale,entries in {
     lang_path.write_text(json.dumps(lang_data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
 
 print("Rift Wolf redesign applied: slim black rune model, custom animated rift renderer, single active wolf per owner, leap emergence.")
+
+
+# --- Rift Wolf v2: deep creature detailing, recall-through-rift, and rune double-jump. ---
+write_java("RiftWolf.java", r'''
+package com.example.riftlord;
+
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.AgeableMob;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+final class RiftWolf extends TamableAnimal {
+    private static final EntityDataAccessor<Integer> RUNE_JUMP_TICKS =
+            SynchedEntityData.defineId(RiftWolf.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> RECALL_TICKS =
+            SynchedEntityData.defineId(RiftWolf.class, EntityDataSerializers.INT);
+
+    private int jumpsUsed;
+    private boolean jumpWasDown;
+
+    RiftWolf(EntityType<? extends TamableAnimal> type, Level level) {
+        super(type, level);
+    }
+
+    static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 110.0)
+                .add(Attributes.MOVEMENT_SPEED, 0.37)
+                .add(Attributes.ARMOR, 16.0)
+                .add(Attributes.ATTACK_DAMAGE, 12.0)
+                .add(Attributes.FOLLOW_RANGE, 44.0)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.70);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(RUNE_JUMP_TICKS, 0);
+        builder.define(RECALL_TICKS, 0);
+    }
+
+    int getRuneJumpTicks() {
+        return entityData.get(RUNE_JUMP_TICKS);
+    }
+
+    int getRecallTicks() {
+        return entityData.get(RECALL_TICKS);
+    }
+
+    boolean isRecalling() {
+        return getRecallTicks() > 0;
+    }
+
+    void beginRecall() {
+        if (!level().isClientSide && !isRecalling()) {
+            entityData.set(RECALL_TICKS, 1);
+            setOrderedToSit(false);
+            ejectPassengers();
+            setTarget(null);
+            level().playSound(null, blockPosition(), SoundEvents.WITHER_AMBIENT,
+                    SoundSource.HOSTILE, 0.62F, 1.42F);
+        }
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(2, new WaterAvoidingRandomStrollGoal(this, 0.92));
+        goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 16.0F));
+        goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+    }
+
+    @Override
+    public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (isOwnedBy(player)) {
+            if (player.isShiftKeyDown()) {
+                if (!level().isClientSide) RiftWolfSummoning.beginRecall(this);
+                return InteractionResult.sidedSuccess(level().isClientSide);
+            }
+            if (!isVehicle() && !isRecalling()) {
+                if (!level().isClientSide) {
+                    setOrderedToSit(false);
+                    player.startRiding(this);
+                }
+                return InteractionResult.sidedSuccess(level().isClientSide);
+            }
+        }
+        return super.mobInteract(player, hand);
+    }
+
+    @Override
+    public LivingEntity getControllingPassenger() {
+        return getFirstPassenger() instanceof Player player ? player : null;
+    }
+
+    @Override
+    protected Vec3 getPassengerAttachmentPoint(
+            net.minecraft.world.entity.Entity passenger,
+            net.minecraft.world.entity.EntityDimensions dimensions,
+            float scaleFactor) {
+        return new Vec3(0.0, 1.53 * scaleFactor, 0.08);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide) return;
+
+        int runeTicks = entityData.get(RUNE_JUMP_TICKS);
+        if (runeTicks > 0) entityData.set(RUNE_JUMP_TICKS, runeTicks - 1);
+
+        int recallTicks = entityData.get(RECALL_TICKS);
+        if (recallTicks > 0) {
+            recallTicks++;
+            entityData.set(RECALL_TICKS, recallTicks);
+
+            // Gather, coil, then launch directly into the vertical tear.
+            if (recallTicks == 7) {
+                Vec3 forward = horizontalForward();
+                setDeltaMovement(forward.scale(0.46).add(0.0, 0.66, 0.0));
+                hasImpulse = true;
+            }
+            if (recallTicks >= 22) {
+                RiftWolfSummoning.finishRecall(this);
+                discard();
+            }
+            return;
+        }
+
+        if (onGround() && getDeltaMovement().y <= 0.08) jumpsUsed = 0;
+    }
+
+    private Vec3 horizontalForward() {
+        float radians = getYRot() * ((float) Math.PI / 180.0F);
+        Vec3 forward = new Vec3(-Math.sin(radians), 0.0, Math.cos(radians));
+        return forward.lengthSqr() < 1.0E-5 ? new Vec3(0.0, 0.0, 1.0) : forward.normalize();
+    }
+
+    private void performRuneJump() {
+        jumpsUsed = 2;
+        Vec3 current = getDeltaMovement();
+        Vec3 forward = horizontalForward();
+        setDeltaMovement(
+                current.x * 0.72 + forward.x * 0.12,
+                0.82,
+                current.z * 0.72 + forward.z * 0.12);
+        hasImpulse = true;
+        entityData.set(RUNE_JUMP_TICKS, 15);
+        if (level() instanceof ServerLevel server) {
+            RiftWolfSummoning.spawnJumpRune(server, position(), getYRot());
+            server.playSound(null, blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
+                    SoundSource.NEUTRAL, 0.82F, 1.55F);
+        }
+    }
+
+    @Override
+    public void travel(Vec3 travelVector) {
+        if (isRecalling()) {
+            if (getRecallTicks() < 7) setDeltaMovement(Vec3.ZERO);
+            super.travel(Vec3.ZERO);
+            return;
+        }
+
+        if (isAlive() && isVehicle() && getControllingPassenger() instanceof Player rider) {
+            setYRot(rider.getYRot());
+            yRotO = getYRot();
+            setXRot(rider.getXRot() * 0.18F);
+            setRot(getYRot(), getXRot());
+            yBodyRot = getYRot();
+            yHeadRot = yBodyRot;
+
+            // NeoForge access transformer exposes the server-synchronised jump input.
+            boolean jumpDown = rider.jumping;
+            if (!level().isClientSide) {
+                if (onGround() && getDeltaMovement().y <= 0.08) jumpsUsed = 0;
+                if (jumpDown && !jumpWasDown) {
+                    if (onGround()) {
+                        jumpsUsed = 1;
+                        Vec3 v = getDeltaMovement();
+                        Vec3 f = horizontalForward();
+                        setDeltaMovement(v.x * 0.78 + f.x * 0.08, 0.64,
+                                v.z * 0.78 + f.z * 0.08);
+                        hasImpulse = true;
+                        level().playSound(null, blockPosition(), SoundEvents.WOLF_STEP,
+                                SoundSource.NEUTRAL, 0.8F, 0.72F);
+                    } else if (jumpsUsed == 1) {
+                        performRuneJump();
+                    }
+                }
+                jumpWasDown = jumpDown;
+            }
+
+            float forward = rider.zza;
+            float strafe = rider.xxa * 0.68F;
+            if (forward < 0.0F) forward *= 0.28F;
+            setSpeed((float) getAttributeValue(Attributes.MOVEMENT_SPEED));
+            super.travel(new Vec3(strafe, travelVector.y, forward));
+        } else {
+            jumpWasDown = false;
+            super.travel(travelVector);
+        }
+    }
+
+    @Override
+    public boolean isFood(ItemStack stack) { return false; }
+
+    @Override
+    public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob partner) { return null; }
+
+    @Override
+    public void die(DamageSource source) {
+        RiftWolfSummoning.releaseOwner(level(), getOwnerUUID());
+        super.die(source);
+    }
+
+    @Override protected net.minecraft.sounds.SoundEvent getAmbientSound() { return SoundEvents.WOLF_GROWL; }
+    @Override protected net.minecraft.sounds.SoundEvent getHurtSound(DamageSource source) { return SoundEvents.WOLF_HURT; }
+    @Override protected net.minecraft.sounds.SoundEvent getDeathSound() { return SoundEvents.WOLF_DEATH; }
+}
+''')
+
+write_java("RiftWolfSummonItem.java", r'''
+package com.example.riftlord;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+public final class RiftWolfSummonItem extends Item {
+    public RiftWolfSummonItem(Properties properties) { super(properties); }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!level.isClientSide && level instanceof ServerLevel server) {
+            if (player.isShiftKeyDown()) {
+                if (RiftWolfSummoning.beginRecall(server, player)) {
+                    player.getCooldowns().addCooldown(this, 20);
+                } else {
+                    player.displayClientMessage(Component.translatable("message.riftlord.wolf_not_found"), true);
+                }
+                return InteractionResultHolder.sidedSuccess(stack, false);
+            }
+
+            Vec3 look = player.getLookAngle();
+            Vec3 flat = new Vec3(look.x, 0.0, look.z);
+            if (flat.lengthSqr() < 1.0E-4) flat = new Vec3(0, 0, 1);
+            flat = flat.normalize();
+            Vec3 target = player.position().add(flat.scale(3.8));
+            int x = net.minecraft.util.Mth.floor(target.x);
+            int z = net.minecraft.util.Mth.floor(target.z);
+            int y = player.blockPosition().getY();
+
+            for (int i = 0; i < 10 && y > level.getMinBuildHeight() + 2
+                    && level.getBlockState(new BlockPos(x, y - 1, z)).isAir(); i++) y--;
+
+            BlockPos spawn = new BlockPos(x, y, z);
+            if (!level.getBlockState(spawn).isAir() || !level.getBlockState(spawn.above()).isAir()) {
+                spawn = player.blockPosition().above();
+            }
+
+            if (RiftWolfSummoning.begin(server, Vec3.atBottomCenterOf(spawn), player)) {
+                player.getCooldowns().addCooldown(this, 45);
+                // The call sigil is reusable: use Shift+RMB to recall the same wolf.
+            } else {
+                player.displayClientMessage(Component.translatable("message.riftlord.wolf_already_summoned"), true);
+            }
+        }
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+    }
+}
+''')
+
+write_java("RiftWolfSummoning.java", r'''
+package com.example.riftlord;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.UUID;
+
+final class RiftWolfSummoning {
+    static final String OWNER_LOCK_KEY = "riftlord_has_rift_wolf";
+    static final String OWNER_WOLF_UUID_KEY = "riftlord_rift_wolf_uuid";
+    private record Pending(ServerLevel level, Vec3 pos, UUID owner, long started) {}
+    private static final List<Pending> PENDING = new ArrayList<>();
+
+    private RiftWolfSummoning() {}
+
+    static boolean begin(ServerLevel level, Vec3 pos, Player owner) {
+        var tag = owner.getPersistentData();
+        if (tag.getBoolean(OWNER_LOCK_KEY)) {
+            if (hasPending(owner.getUUID())) return false;
+            if (tag.hasUUID(OWNER_WOLF_UUID_KEY)) return false;
+            tag.remove(OWNER_LOCK_KEY);
+        }
+        tag.putBoolean(OWNER_LOCK_KEY, true);
+
+        RiftWolfRift portal = RiftLord.RIFT_WOLF_RIFT.get().create(level);
+        if (portal == null) {
+            tag.remove(OWNER_LOCK_KEY);
+            return false;
+        }
+        portal.moveTo(pos.x, pos.y, pos.z, owner.getYRot(), 0.0F);
+        portal.setVisualType(RiftWolfRift.TYPE_RIFT);
+        portal.setLifetime(66);
+        portal.setNoGravity(true);
+        portal.setInvulnerable(true);
+        level.addFreshEntity(portal);
+
+        PENDING.add(new Pending(level, pos, owner.getUUID(), level.getGameTime()));
+        level.playSound(null, BlockPos.containing(pos), SoundEvents.END_PORTAL_SPAWN,
+                SoundSource.PLAYERS, 0.76F, 0.64F);
+        level.playSound(null, BlockPos.containing(pos), SoundEvents.WITHER_AMBIENT,
+                SoundSource.PLAYERS, 0.34F, 1.48F);
+        return true;
+    }
+
+    private static boolean hasPending(UUID owner) {
+        for (Pending p : PENDING) if (p.owner().equals(owner)) return true;
+        return false;
+    }
+
+    static boolean beginRecall(ServerLevel currentLevel, Player owner) {
+        var tag = owner.getPersistentData();
+        if (!tag.hasUUID(OWNER_WOLF_UUID_KEY)) return false;
+
+        UUID wolfId = tag.getUUID(OWNER_WOLF_UUID_KEY);
+        MinecraftServer server = currentLevel.getServer();
+        for (ServerLevel level : server.getAllLevels()) {
+            Entity found = level.getEntity(wolfId);
+            if (found instanceof RiftWolf wolf && wolf.isAlive() && wolf.isOwnedBy(owner)) {
+                return beginRecall(wolf);
+            }
+        }
+        // Keep the lock if the wolf is merely in an unloaded chunk.
+        return false;
+    }
+
+    static boolean beginRecall(RiftWolf wolf) {
+        if (!(wolf.level() instanceof ServerLevel level) || wolf.isRecalling()) return false;
+
+        Vec3 forward = wolf.getLookAngle().multiply(1.0, 0.0, 1.0);
+        if (forward.lengthSqr() < 1.0E-4) forward = new Vec3(0.0, 0.0, 1.0);
+        forward = forward.normalize();
+        Vec3 riftPos = wolf.position().add(forward.scale(1.55));
+
+        RiftWolfRift portal = RiftLord.RIFT_WOLF_RIFT.get().create(level);
+        if (portal == null) return false;
+        portal.moveTo(riftPos.x, riftPos.y, riftPos.z, wolf.getYRot(), 0.0F);
+        portal.setVisualType(RiftWolfRift.TYPE_RIFT);
+        portal.setLifetime(54);
+        portal.setNoGravity(true);
+        portal.setInvulnerable(true);
+        level.addFreshEntity(portal);
+
+        wolf.beginRecall();
+        level.playSound(null, BlockPos.containing(riftPos), SoundEvents.END_PORTAL_SPAWN,
+                SoundSource.PLAYERS, 0.72F, 0.92F);
+        level.playSound(null, BlockPos.containing(wolf.position()), SoundEvents.RAVAGER_ROAR,
+                SoundSource.HOSTILE, 0.52F, 1.62F);
+        return true;
+    }
+
+    static void spawnJumpRune(ServerLevel level, Vec3 position, float yaw) {
+        RiftWolfRift rune = RiftLord.RIFT_WOLF_RIFT.get().create(level);
+        if (rune == null) return;
+        rune.moveTo(position.x, position.y - 0.38, position.z, yaw, 0.0F);
+        rune.setVisualType(RiftWolfRift.TYPE_JUMP_RUNE);
+        rune.setLifetime(20);
+        rune.setNoGravity(true);
+        rune.setInvulnerable(true);
+        level.addFreshEntity(rune);
+    }
+
+    static void finishRecall(RiftWolf wolf) {
+        releaseOwner(wolf.level(), wolf.getOwnerUUID());
+    }
+
+    static void releaseOwner(Level level, UUID ownerId) {
+        if (ownerId == null || level.getServer() == null) return;
+        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(ownerId);
+        if (owner != null) {
+            owner.getPersistentData().remove(OWNER_LOCK_KEY);
+            owner.getPersistentData().remove(OWNER_WOLF_UUID_KEY);
+        }
+    }
+
+    private static void releaseOwner(MinecraftServer server, UUID ownerId) {
+        if (ownerId == null) return;
+        ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
+        if (owner != null) {
+            owner.getPersistentData().remove(OWNER_LOCK_KEY);
+            owner.getPersistentData().remove(OWNER_WOLF_UUID_KEY);
+        }
+    }
+
+    static void serverTick(MinecraftServer server) {
+        Iterator<Pending> iterator = PENDING.iterator();
+        while (iterator.hasNext()) {
+            Pending p = iterator.next();
+            if (server.getLevel(p.level().dimension()) != p.level()) {
+                releaseOwner(server, p.owner());
+                iterator.remove();
+                continue;
+            }
+
+            long age = p.level().getGameTime() - p.started();
+            if (age < 0 || age > 70) {
+                releaseOwner(server, p.owner());
+                iterator.remove();
+                continue;
+            }
+
+            if (age == 17) {
+                ServerPlayer owner = server.getPlayerList().getPlayer(p.owner());
+                if (owner == null || !owner.isAlive()) {
+                    releaseOwner(server, p.owner());
+                    iterator.remove();
+                    continue;
+                }
+
+                RiftWolf wolf = RiftLord.RIFT_WOLF.get().create(p.level());
+                if (wolf == null) {
+                    releaseOwner(server, p.owner());
+                    iterator.remove();
+                    continue;
+                }
+
+                Vec3 towardOwner = owner.position().subtract(p.pos()).multiply(1.0, 0.0, 1.0);
+                if (towardOwner.lengthSqr() < 1.0E-4) {
+                    Vec3 look = owner.getLookAngle();
+                    towardOwner = new Vec3(-look.x, 0.0, -look.z);
+                }
+                if (towardOwner.lengthSqr() < 1.0E-4) towardOwner = new Vec3(0.0, 0.0, -1.0);
+                towardOwner = towardOwner.normalize();
+                float yaw = (float) net.minecraft.util.Mth.wrapDegrees(
+                        net.minecraft.util.Mth.atan2(-towardOwner.x, towardOwner.z)
+                                * net.minecraft.util.Mth.RAD_TO_DEG);
+
+                wolf.moveTo(p.pos().x, p.pos().y + 0.04, p.pos().z, yaw, 0.0F);
+                wolf.tame(owner);
+                wolf.setOrderedToSit(false);
+                wolf.setPersistenceRequired();
+                wolf.setDeltaMovement(towardOwner.scale(0.23).add(0.0, 0.76, 0.0));
+                wolf.hasImpulse = true;
+
+                if (!p.level().addFreshEntity(wolf)) {
+                    releaseOwner(server, p.owner());
+                    iterator.remove();
+                    continue;
+                }
+                owner.getPersistentData().putUUID(OWNER_WOLF_UUID_KEY, wolf.getUUID());
+
+                p.level().playSound(null, BlockPos.containing(p.pos()), SoundEvents.RAVAGER_ROAR,
+                        SoundSource.HOSTILE, 0.82F, 1.36F);
+                p.level().playSound(null, BlockPos.containing(p.pos()), SoundEvents.ANVIL_LAND,
+                        SoundSource.HOSTILE, 0.34F, 1.72F);
+            }
+            if (age >= 66) iterator.remove();
+        }
+    }
+}
+''')
+
+write_java("RiftWolfRift.java", r'''
+package com.example.riftlord;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+final class RiftWolfRift extends Entity {
+    static final int TYPE_RIFT = 0;
+    static final int TYPE_JUMP_RUNE = 1;
+    private static final EntityDataAccessor<Integer> VISUAL_TYPE =
+            SynchedEntityData.defineId(RiftWolfRift.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> LIFETIME =
+            SynchedEntityData.defineId(RiftWolfRift.class, EntityDataSerializers.INT);
+
+    RiftWolfRift(EntityType<? extends RiftWolfRift> type, Level level) {
+        super(type, level);
+        noPhysics = true;
+        setNoGravity(true);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(VISUAL_TYPE, TYPE_RIFT);
+        builder.define(LIFETIME, 64);
+    }
+
+    void setVisualType(int type) { entityData.set(VISUAL_TYPE, type); }
+    int getVisualType() { return entityData.get(VISUAL_TYPE); }
+    void setLifetime(int ticks) { entityData.set(LIFETIME, Math.max(1, ticks)); }
+    int getLifetime() { return entityData.get(LIFETIME); }
+
+    @Override
+    public void tick() {
+        super.tick();
+        setDeltaMovement(Vec3.ZERO);
+        if (!level().isClientSide && tickCount >= getLifetime()) discard();
+    }
+
+    @Override protected void readAdditionalSaveData(CompoundTag tag) {}
+    @Override protected void addAdditionalSaveData(CompoundTag tag) {}
+    @Override public boolean shouldBeSaved() { return false; }
+}
+''')
+
+write_java("RiftWolfRiftRenderer.java", r'''
+package com.example.riftlord;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
+
+final class RiftWolfRiftRenderer extends EntityRenderer<RiftWolfRift> {
+    private static final ResourceLocation RIFT_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            RiftLord.ID, "textures/entity/rift_wolf_rift.png");
+    private static final ResourceLocation RUNE_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            RiftLord.ID, "textures/entity/rift_wolf_jump_rune.png");
+
+    RiftWolfRiftRenderer(EntityRendererProvider.Context context) { super(context); }
+
+    private static void quad(VertexConsumer out, PoseStack.Pose pose, float halfWidth,
+                             float halfHeight, int alpha, int light) {
+        Matrix4f matrix = pose.pose();
+        out.addVertex(matrix, -halfWidth, -halfHeight, 0.0F).setColor(255,255,255,alpha)
+                .setUv(0.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose,0.0F,0.0F,1.0F);
+        out.addVertex(matrix, halfWidth, -halfHeight, 0.0F).setColor(255,255,255,alpha)
+                .setUv(1.0F,1.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose,0.0F,0.0F,1.0F);
+        out.addVertex(matrix, halfWidth, halfHeight, 0.0F).setColor(255,255,255,alpha)
+                .setUv(1.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose,0.0F,0.0F,1.0F);
+        out.addVertex(matrix, -halfWidth, halfHeight, 0.0F).setColor(255,255,255,alpha)
+                .setUv(0.0F,0.0F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose,0.0F,0.0F,1.0F);
+    }
+
+    @Override
+    public void render(RiftWolfRift entity, float entityYaw, float partialTick,
+                       PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+        float age = entity.tickCount + partialTick;
+        float life = Math.max(1.0F, entity.getLifetime());
+        float openTicks = entity.getVisualType() == RiftWolfRift.TYPE_JUMP_RUNE ? 3.0F : 8.0F;
+        float closeAt = entity.getVisualType() == RiftWolfRift.TYPE_JUMP_RUNE ? life - 8.0F : life - 17.0F;
+        float open = Math.min(1.0F, age / openTicks);
+        float close = age < closeAt ? 1.0F : Math.max(0.0F, (life - age) / Math.max(1.0F, life - closeAt));
+        float pulse = 1.0F + 0.035F * (float)Math.sin(age * 0.34F);
+        int alpha = Math.max(0, Math.min(255, (int)(244.0F * open * close)));
+        if (alpha <= 0) return;
+
+        boolean rune = entity.getVisualType() == RiftWolfRift.TYPE_JUMP_RUNE;
+        poseStack.pushPose();
+        if (rune) {
+            // The rune lies under the paws and turns as the wolf kicks off it.
+            poseStack.translate(0.0D, 0.045D, 0.0D);
+            poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(age * 4.0F));
+            float scale = (1.55F + 0.30F * (1.0F - close)) * open * pulse;
+            poseStack.scale(scale, scale, 1.0F);
+            VertexConsumer out = buffer.getBuffer(RenderType.entityTranslucent(RUNE_TEXTURE));
+            quad(out, poseStack.last(), 0.5F, 0.5F, alpha, LightTexture.FULL_BRIGHT);
+        } else {
+            poseStack.translate(0.0D, 1.48D, 0.0D);
+            poseStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
+            poseStack.scale(2.42F * open * close * pulse, 3.42F * open * close, 1.0F);
+
+            // Three offset sheets create a layered tear instead of a flat vanilla particle column.
+            VertexConsumer out = buffer.getBuffer(RenderType.entityTranslucent(RIFT_TEXTURE));
+            PoseStack.Pose pose = poseStack.last();
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.ZP.rotationDegrees(-4.5F));
+            quad(out, poseStack.last(), 0.53F, 0.51F, alpha / 3, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.ZP.rotationDegrees(4.0F));
+            quad(out, poseStack.last(), 0.49F, 0.49F, alpha / 2, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+            quad(out, pose, 0.46F, 0.48F, alpha, LightTexture.FULL_BRIGHT);
+        }
+        poseStack.popPose();
+        super.render(entity, entityYaw, partialTick, poseStack, buffer, packedLight);
+    }
+
+    @Override public ResourceLocation getTextureLocation(RiftWolfRift entity) {
+        return entity.getVisualType() == RiftWolfRift.TYPE_JUMP_RUNE ? RUNE_TEXTURE : RIFT_TEXTURE;
+    }
+}
+''')
+
+write_java("RiftWolfModel.java", r'''
+package com.example.riftlord;
+
+import net.minecraft.client.model.HierarchicalModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+
+final class RiftWolfModel extends HierarchicalModel<RiftWolf> {
+    static final ModelLayerLocation LAYER = new ModelLayerLocation(
+            ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "rift_wolf"), "main");
+
+    private final ModelPart root, head, body, neck, leftFront, rightFront, leftBack, rightBack;
+    private final ModelPart tail, tailTip, mane, crest, leftShoulder, rightShoulder;
+
+    RiftWolfModel(ModelPart root) {
+        this.root = root;
+        head = root.getChild("head");
+        body = root.getChild("body");
+        neck = root.getChild("neck");
+        leftFront = root.getChild("left_front");
+        rightFront = root.getChild("right_front");
+        leftBack = root.getChild("left_back");
+        rightBack = root.getChild("right_back");
+        tail = root.getChild("tail");
+        tailTip = tail.getChild("tail_tip");
+        mane = root.getChild("mane");
+        crest = root.getChild("crest");
+        leftShoulder = root.getChild("left_shoulder");
+        rightShoulder = root.getChild("right_shoulder");
+    }
+
+    static LayerDefinition createBodyLayer() {
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition root = mesh.getRoot();
+
+        // Long, narrow predator torso: high shoulder line, tucked waist, deep chest.
+        root.addOrReplaceChild("body", CubeListBuilder.create()
+                .texOffs(0, 28).addBox(-6.0F, -4.7F, -17.0F, 12.0F, 9.4F, 34.0F)
+                .texOffs(0, 72).addBox(-5.0F, 3.5F, -12.0F, 10.0F, 2.0F, 24.0F)
+                .texOffs(70, 88).addBox(-4.4F, -5.2F, -10.0F, 8.8F, 2.0F, 19.0F),
+                PartPose.offset(0.0F, 12.0F, 0.0F));
+
+        // Raised neck and angular throat make the head feel attached to a powerful chest.
+        root.addOrReplaceChild("neck", CubeListBuilder.create()
+                .texOffs(0, 0).addBox(-5.3F, -5.4F, -11.0F, 10.6F, 10.8F, 17.0F)
+                .texOffs(38, 0).addBox(-4.0F, -7.2F, -8.0F, 8.0F, 2.4F, 13.0F)
+                .texOffs(80, 0).addBox(-5.7F, 1.0F, -8.0F, 11.4F, 3.0F, 10.0F),
+                PartPose.offset(0.0F, 11.0F, -10.0F));
+
+        // Heavy but narrow mane with layered side plates and a serrated silhouette.
+        root.addOrReplaceChild("mane", CubeListBuilder.create()
+                .texOffs(70, 20).addBox(-7.3F, -7.8F, -7.0F, 14.6F, 14.0F, 17.0F)
+                .texOffs(70, 52).addBox(-6.3F, -9.6F, -2.0F, 12.6F, 3.0F, 13.0F)
+                .texOffs(90, 72).addBox(-8.1F, -4.5F, -4.0F, 1.8F, 8.0F, 9.0F)
+                .texOffs(110, 72).addBox(6.3F, -4.5F, -4.0F, 1.8F, 8.0F, 9.0F)
+                .texOffs(90, 92).addBox(-5.4F, 5.5F, 5.5F, 10.8F, 2.2F, 7.0F),
+                PartPose.offset(0.0F, 10.5F, -9.0F));
+
+        // The tall broken dorsal crown reads as a silhouette, not a round collar.
+        root.addOrReplaceChild("crest", CubeListBuilder.create()
+                .texOffs(0, 92).addBox(-5.6F, -8.0F, -7.0F, 3.0F, 8.0F, 4.0F)
+                .texOffs(16, 92).addBox(-2.2F, -11.0F, -4.0F, 4.4F, 11.0F, 5.0F)
+                .texOffs(34, 92).addBox(2.6F, -8.0F, -1.0F, 3.0F, 8.0F, 4.0F)
+                .texOffs(48, 92).addBox(-4.4F, -7.0F, 4.0F, 2.4F, 7.0F, 4.0F)
+                .texOffs(62, 92).addBox(2.0F, -7.0F, 5.0F, 2.4F, 7.0F, 4.0F),
+                PartPose.offset(0.0F, 9.6F, -7.0F));
+
+        // Wedge-shaped skull, narrow cheek armor, long muzzle and upright ears.
+        root.addOrReplaceChild("head", CubeListBuilder.create()
+                .texOffs(0, 0).addBox(-5.0F, -4.6F, -6.0F, 10.0F, 9.2F, 11.0F)
+                .texOffs(42, 0).addBox(-3.2F, -2.7F, -14.5F, 6.4F, 5.2F, 10.0F)
+                .texOffs(70, 100).addBox(-5.6F, -1.3F, -5.0F, 1.4F, 4.3F, 6.2F)
+                .texOffs(86, 100).addBox(4.2F, -1.3F, -5.0F, 1.4F, 4.3F, 6.2F)
+                .texOffs(44, 18).addBox(-2.1F, 1.0F, -13.2F, 4.2F, 1.8F, 7.5F)
+                .texOffs(0, 20).addBox(-4.2F, -10.0F, -2.5F, 2.4F, 7.0F, 3.0F)
+                .texOffs(14, 20).addBox(1.8F, -10.0F, -2.5F, 2.4F, 7.0F, 3.0F)
+                .texOffs(104, 0).addBox(-4.6F, -2.1F, -10.0F, 1.1F, 1.5F, 1.0F)
+                .texOffs(108, 0).addBox(3.5F, -2.1F, -10.0F, 1.1F, 1.5F, 1.0F),
+                PartPose.offset(0.0F, 7.8F, -18.0F));
+
+        // Long front legs, separate elbow guards and compact claws.
+        root.addOrReplaceChild("left_front", CubeListBuilder.create()
+                .texOffs(0, 104).addBox(-2.25F, 0.0F, -2.35F, 4.5F, 14.5F, 4.7F)
+                .texOffs(20, 104).addBox(-2.65F, 10.8F, -2.8F, 5.3F, 3.5F, 5.7F)
+                .texOffs(42, 104).addBox(-2.1F, 13.0F, -3.2F, 4.2F, 1.6F, 6.0F),
+                PartPose.offset(-4.15F, 12.0F, -9.0F));
+        root.addOrReplaceChild("right_front", CubeListBuilder.create()
+                .texOffs(0, 104).addBox(-2.25F, 0.0F, -2.35F, 4.5F, 14.5F, 4.7F)
+                .texOffs(20, 104).addBox(-2.65F, 10.8F, -2.8F, 5.3F, 3.5F, 5.7F)
+                .texOffs(42, 104).addBox(-2.1F, 13.0F, -3.2F, 4.2F, 1.6F, 6.0F),
+                PartPose.offset(4.15F, 12.0F, -9.0F));
+
+        // Lean, muscular hind legs and stretched hocks.
+        root.addOrReplaceChild("left_back", CubeListBuilder.create()
+                .texOffs(62, 104).addBox(-2.45F, 0.0F, -2.45F, 4.9F, 8.5F, 4.9F)
+                .texOffs(84, 104).addBox(-1.9F, 7.0F, -2.0F, 3.8F, 8.0F, 4.0F),
+                PartPose.offset(-3.85F, 12.0F, 10.0F));
+        root.addOrReplaceChild("right_back", CubeListBuilder.create()
+                .texOffs(62, 104).addBox(-2.45F, 0.0F, -2.45F, 4.9F, 8.5F, 4.9F)
+                .texOffs(84, 104).addBox(-1.9F, 7.0F, -2.0F, 3.8F, 8.0F, 4.0F),
+                PartPose.offset(3.85F, 12.0F, 10.0F));
+
+        // Shoulder ridges form a continuous armored silhouette with the mane.
+        root.addOrReplaceChild("left_shoulder", CubeListBuilder.create()
+                .texOffs(100, 20).addBox(-1.8F, -5.5F, -6.0F, 3.6F, 8.0F, 11.0F)
+                .texOffs(100, 40).addBox(-1.2F, -7.0F, -4.0F, 2.4F, 2.5F, 7.0F),
+                PartPose.offset(-6.0F, 11.0F, -7.0F));
+        root.addOrReplaceChild("right_shoulder", CubeListBuilder.create()
+                .texOffs(100, 20).addBox(-1.8F, -5.5F, -6.0F, 3.6F, 8.0F, 11.0F)
+                .texOffs(100, 40).addBox(-1.2F, -7.0F, -4.0F, 2.4F, 2.5F, 7.0F),
+                PartPose.offset(6.0F, 11.0F, -7.0F));
+
+        root.addOrReplaceChild("tail", CubeListBuilder.create()
+                .texOffs(108, 54).addBox(-1.65F, -1.0F, -1.0F, 3.3F, 8.0F, 3.3F)
+                .texOffs(108, 68).addBox(-1.25F, 5.0F, 0.0F, 2.5F, 7.0F, 2.5F),
+                PartPose.offset(0.0F, 11.0F, 15.0F))
+                .addOrReplaceChild("tail_tip", CubeListBuilder.create()
+                        .texOffs(108, 82).addBox(-1.1F, 0.0F, 0.0F, 2.2F, 7.0F, 2.2F)
+                        .texOffs(118, 82).addBox(-0.5F, 5.0F, 0.5F, 1.0F, 4.0F, 1.0F),
+                        PartPose.offset(0.0F, 10.0F, 0.0F));
+
+        return LayerDefinition.create(mesh, 128, 128);
+    }
+
+    @Override public ModelPart root() { return root; }
+
+    @Override
+    public void setupAnim(RiftWolf entity, float limbSwing, float limbSwingAmount,
+                          float ageInTicks, float netHeadYaw, float headPitch) {
+        float gait = Mth.cos(limbSwing * 0.62F) * limbSwingAmount * 1.10F;
+        float velocityY = (float) entity.getDeltaMovement().y;
+        float leap = Mth.clamp(velocityY * 1.28F, 0.0F, 1.0F);
+
+        head.yRot = netHeadYaw * Mth.DEG_TO_RAD * 0.72F;
+        head.xRot = headPitch * Mth.DEG_TO_RAD * 0.56F;
+        leftFront.xRot = gait - leap * 0.82F;
+        rightFront.xRot = -gait - leap * 0.82F;
+        rightBack.xRot = gait + leap * 0.58F;
+        leftBack.xRot = -gait + leap * 0.58F;
+
+        float runeTicks = entity.getRuneJumpTicks();
+        float runePhase = runeTicks > 0 ? (15.0F - runeTicks) / 15.0F : 0.0F;
+        float runeKick = runeTicks > 0 ? Mth.sin(runePhase * (float)Math.PI) : 0.0F;
+
+        float recallTicks = entity.getRecallTicks();
+        float recallCrouch = recallTicks > 0 && recallTicks < 8
+                ? Mth.sin((recallTicks / 8.0F) * (float)Math.PI) : 0.0F;
+        float recallLeap = recallTicks >= 7 && recallTicks < 17
+                ? Mth.sin(((recallTicks - 7.0F) / 10.0F) * (float)Math.PI * 0.5F) : 0.0F;
+
+        body.xRot = -leap * 0.16F - runeKick * 0.32F
+                + recallCrouch * 0.24F - recallLeap * 0.24F
+                + 0.018F * Mth.sin(ageInTicks * 0.08F);
+        neck.xRot = -body.xRot * 0.52F;
+        mane.xRot = -leap * 0.08F - runeKick * 0.13F;
+        crest.xRot = 0.035F * Mth.sin(ageInTicks * 0.11F) - runeKick * 0.18F;
+        leftShoulder.xRot = runeKick * 0.16F - recallCrouch * 0.12F;
+        rightShoulder.xRot = runeKick * 0.16F - recallCrouch * 0.12F;
+
+        if (runeTicks > 0) {
+            leftFront.xRot = -0.72F - runeKick * 0.30F;
+            rightFront.xRot = -0.72F - runeKick * 0.30F;
+            leftBack.xRot = 0.92F + runeKick * 0.20F;
+            rightBack.xRot = 0.92F + runeKick * 0.20F;
+        }
+        if (recallTicks > 0) {
+            leftFront.xRot = -0.60F - recallLeap * 0.55F + recallCrouch * 0.35F;
+            rightFront.xRot = -0.60F - recallLeap * 0.55F + recallCrouch * 0.35F;
+            leftBack.xRot = 0.55F + recallLeap * 0.45F - recallCrouch * 0.30F;
+            rightBack.xRot = 0.55F + recallLeap * 0.45F - recallCrouch * 0.30F;
+        }
+
+        tail.xRot = -0.30F + 0.15F * Mth.sin(ageInTicks * 0.16F) - runeKick * 0.16F;
+        tail.yRot = 0.18F * Mth.sin(ageInTicks * 0.10F);
+        tailTip.xRot = 0.10F * Mth.sin(ageInTicks * 0.20F) + runeKick * 0.24F;
+    }
+
+    static final class Renderer extends MobRenderer<RiftWolf, RiftWolfModel> {
+        private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
+                RiftLord.ID, "textures/entity/rift_wolf.png");
+
+        Renderer(EntityRendererProvider.Context context) {
+            super(context, new RiftWolfModel(context.bakeLayer(LAYER)), 0.90F);
+        }
+
+        @Override public ResourceLocation getTextureLocation(RiftWolf entity) { return TEXTURE; }
+    }
+}
+''')
+
+# NeoForge 1.21.1 sends the rider's jump state to the server, but the LivingEntity
+# field is protected. Expose only that field through the standard access transformer.
+at_dir = ROOT / "resources/META-INF"
+at_dir.mkdir(parents=True, exist_ok=True)
+at_file = at_dir / "accesstransformer.cfg"
+at_lines = at_file.read_text(encoding="utf-8").splitlines() if at_file.exists() else []
+at_entry = "public net.minecraft.world.entity.LivingEntity jumping"
+if at_entry not in at_lines:
+    at_lines.append(at_entry)
+at_file.write_text("\n".join(at_lines) + "\n", encoding="utf-8")
+
+# A second visual skin for the rune bounce: an engraved seal seen from above.
+rng = random.Random(24122026)
+rune_img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+rr = ImageDraw.Draw(rune_img)
+center = (64, 64)
+# Broken outer ring, inset hot ring and the six radial rune gates.
+for radius, color, width in [(59, (36, 5, 14, 210), 7), (53, (125, 5, 27, 245), 3),
+                             (46, (235, 20, 49, 225), 2), (36, (62, 5, 17, 220), 4),
+                             (32, (255, 43, 69, 220), 1)]:
+    rr.ellipse((64-radius, 64-radius, 64+radius, 64+radius), outline=color, width=width)
+for arc in range(8):
+    a0 = arc * 45 + 5
+    a1 = a0 + 29
+    rr.arc((5, 5, 123, 123), a0, a1, fill=(255, 37, 64, 255), width=3)
+    angle = math.radians(arc * 45)
+    x = int(64 + math.cos(angle) * 55)
+    y = int(64 + math.sin(angle) * 55)
+    rr.polygon([(x, y), (x + 4, y - 7), (x + 9, y), (x + 4, y + 7)],
+               fill=(18, 9, 15, 245), outline=(178, 8, 35, 255))
+# Central wolf-eye sigil and four cross-glyphs.
+rr.polygon([(64, 38), (78, 64), (64, 90), (50, 64)], fill=(12, 6, 12, 230),
+           outline=(174, 8, 37, 255))
+rr.line([(64, 42), (64, 86)], fill=(255, 35, 66, 255), width=3)
+rr.line([(43, 64), (85, 64)], fill=(255, 35, 66, 255), width=2)
+rr.polygon([(64, 52), (72, 64), (64, 76), (56, 64)], fill=(92, 4, 24, 245),
+           outline=(255, 85, 101, 255))
+for angle in (0, 90, 180, 270):
+    rr.arc((24, 24, 104, 104), angle + 8, angle + 62, fill=(235, 16, 49, 235), width=3)
+for i in range(28):
+    angle = rng.random() * math.tau
+    radius = rng.randint(55, 62)
+    x, y = int(64 + math.cos(angle)*radius), int(64 + math.sin(angle)*radius)
+    rr.line([(x, y), (x + rng.randint(-3,3), y + rng.randint(-5,5))],
+            fill=(255, rng.randint(18,55), rng.randint(48,80), 230), width=1)
+rune_dir = ASSETS / "textures/entity"
+rune_dir.mkdir(parents=True, exist_ok=True)
+rune_img.save(rune_dir / "rift_wolf_jump_rune.png")
+
+# Improve the wolf atlas: layered obsidian plates, visible scarlet rune chains,
+# cool charcoal highlights, and no purple/blue pixels.
+wolf = Image.new("RGBA", (128, 128), (7, 7, 10, 255))
+p = wolf.load()
+for y in range(128):
+    for x in range(128):
+        shade = rng.choices(
+            [(6,6,9,255),(10,10,14,255),(15,14,18,255),(21,19,23,255),
+             (29,25,29,255),(39,29,32,255)],
+            [25,28,21,14,8,4])[0]
+        if rng.random() < 0.025:
+            shade = (49, 23, 29, 255)
+        p[x,y] = shade
+wd = ImageDraw.Draw(wolf)
+
+# Distinct plates with bevel-like highlights and dark seams.
+for box in [(0,0,58,24),(60,0,127,24),(0,26,66,70),(68,26,127,52),
+            (68,54,127,82),(0,72,64,127),(66,84,127,127)]:
+    x1,y1,x2,y2 = box
+    wd.rectangle(box, fill=(9,8,12,255))
+    wd.line((x1+2,y1+2,x2-2,y1+2), fill=(52,42,45,255), width=1)
+    wd.line((x1+2,y1+3,x1+2,y2-2), fill=(30,26,31,255), width=1)
+    wd.line((x1+3,y2-2,x2-2,y2-2), fill=(4,4,7,255), width=2)
+    for yy in range(y1+5,y2-3,4):
+        for xx in range(x1+4,x2-3,5):
+            if rng.random() < 0.47:
+                wd.rectangle((xx,yy,xx+rng.randint(1,3),yy+1),
+                             fill=rng.choice([(18,17,21,255),(25,22,26,255),(34,27,30,255)]))
+
+# Runic script: sharp angular glyphs, nested red shadow, bright core.
+glyphs = [
+    [(0,12),(4,2),(8,9),(13,0),(17,12)],
+    [(0,0),(8,6),(15,0),(13,14),(6,9),(1,15)],
+    [(1,0),(1,14),(8,7),(15,14),(15,0)],
+    [(0,6),(5,0),(10,7),(15,0),(19,7),(13,15),(6,11)],
+    [(0,0),(4,7),(0,14),(10,14),(15,7),(10,0)]
+]
+def rune_glyph(draw,x,y,scale=1,flip=False):
+    points = glyphs[rng.randrange(len(glyphs))]
+    if flip:
+        points = [(max(a for a,b in points)-a,b) for a,b in points]
+    points = [(x+a*scale,y+b*scale) for a,b in points]
+    draw.line(points, fill=(72,3,18,255), width=4*scale, joint="curve")
+    draw.line(points, fill=(185,7,35,255), width=2*scale, joint="curve")
+    draw.line(points, fill=(255,44,68,255), width=max(1,scale))
+    for px,py in points[1:-1]:
+        draw.rectangle((px,py,px+scale,py+scale), fill=(255,106,112,255))
+
+# Long rune chains along spine, shoulder guards, forelegs, and face plates.
+for x,y,sc,flip in [
+    (5,34,1,False),(24,38,1,True),(43,44,1,False),(8,48,1,True),
+    (70,31,1,False),(90,33,1,True),(109,36,1,False),
+    (7,86,1,True),(26,91,1,False),(45,98,1,True),
+    (71,94,1,False),(91,102,1,True),(108,111,1,False),
+    (5,7,1,False),(24,9,1,True),(44,8,1,False),(73,8,1,True),(96,9,1,False)
+]:
+    rune_glyph(wd,x,y,sc,flip)
+
+# Bright eye cuts and claw highlights.
+wd.line([(24,12),(30,12),(34,15),(29,17),(24,15),(24,12)], fill=(255,30,61,255), width=2)
+wd.line([(89,12),(95,12),(99,15),(94,17),(89,15),(89,12)], fill=(255,30,61,255), width=2)
+for x in (4,8,12,116,120,124):
+    wd.line((x,116,x+2,123), fill=(130,7,28,255), width=1)
+    wd.point((x+1,119), fill=(255,67,81,255))
+
+# Thin cracked lines tie the separate plates together.
+for _ in range(22):
+    x,y=rng.randint(2,125),rng.randint(2,125)
+    points=[(x,y)]
+    for _ in range(rng.randint(2,4)):
+        x=max(1,min(126,x+rng.choice([-3,-2,2,3])))
+        y=max(1,min(126,y+rng.choice([-2,-1,1,2])))
+        points.append((x,y))
+    wd.line(points, fill=(112,4,25,255), width=2)
+    wd.line(points, fill=(220,12,43,255), width=1)
+
+wolf.save(rune_dir / "rift_wolf.png")
+
+# Update localized interaction feedback.
+for locale, entries in {
+    "ru_ru": {
+        "message.riftlord.wolf_not_found": "Разломный волк не найден поблизости или сейчас не загружен.",
+        "message.riftlord.wolf_already_summoned": "У тебя уже есть разломный волк."
+    },
+    "en_us": {
+        "message.riftlord.wolf_not_found": "Your Rift Wolf could not be found or is not currently loaded.",
+        "message.riftlord.wolf_already_summoned": "You already have a Rift Wolf."
+    }
+}.items():
+    lang_path = ASSETS / "lang" / f"{locale}.json"
+    lang_data = json.loads(lang_path.read_text(encoding="utf-8"))
+    lang_data.update(entries)
+    lang_path.write_text(json.dumps(lang_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+print("Rift Wolf v2 installed: owner recall animation, reusable call item, rune-assisted double jump, new model and hand-painted rune atlases.")
