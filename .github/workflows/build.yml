@@ -218,7 +218,7 @@ jobs:
           toml = meta.read_text(encoding="utf-8")
           if 'modId="curios"' not in toml:
               anchor = "# Features are specific properties of the game environment,"
-              curios = """\n[[dependencies.\${mod_id}]]
+              curios = """\n[[dependencies.${mod_id}]]
               modId="curios"
               type="required"
               versionRange="[9.6.1,)"
@@ -227,7 +227,7 @@ jobs:
           """
               if toml.count(anchor) != 1:
                   raise SystemExit("Cannot add Curios dependency to NeoForge metadata template.")
-              meta.write_text(toml.replace(anchor, curios + "\\n" + anchor, 1), encoding="utf-8")
+              meta.write_text(toml.replace(anchor, curios + "\n" + anchor, 1), encoding="utf-8")
           p = Path("mdk/build.gradle")
           source = p.read_text(encoding="utf-8")
           repo_anchor = """repositories {
