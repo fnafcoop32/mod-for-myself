@@ -283,6 +283,7 @@ jobs:
               gzip.decompress(base64.b64decode(encoded, validate=True)))
           PY
           python .github/scripts/add_collapse_ability.py
+          python .github/scripts/fix_collapse_abyssal.py
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
