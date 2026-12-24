@@ -119,7 +119,6 @@ jobs:
           python .github/scripts/native_scythe.py
           python .github/scripts/add_phase_flight_scythe_and_abyssal.py
           python .github/scripts/add_rift_wolf.py
-          python .github/scripts/improve_rift_wolf_breathing.py
           python .github/scripts/redraw_weapon_atlases.py
           # Restore the original Wolf's Gravestone OBJ-like cuboids and install the
           # Abyssal barrier ability after all base feature scripts have completed.
@@ -285,6 +284,7 @@ jobs:
           PY
           python .github/scripts/add_collapse_ability.py
           python .github/scripts/fix_collapse_abyssal.py
+          python .github/scripts/improve_rift_wolf_breathing.py
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
