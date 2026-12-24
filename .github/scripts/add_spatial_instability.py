@@ -188,13 +188,21 @@ def apply(root: Path) -> None:
         '        if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();\n'
         '        releaseScytheVictim(pull, false);\n'
         '        syncAllScytheRifts(pull, false);\n'
-        '        SpatialInstability.riftClosed(pull.owner);\n'
         '    }')
     replace_once(p,
         '                    syncAllScytheRifts(pull, false);\n                    iterator.remove();',
         '                    syncAllScytheRifts(pull, false);\n'
-        '                    SpatialInstability.riftClosed(pull.owner);\n'
         '                    iterator.remove();')
+
+    p = java / "Abilities.java"
+    replace_once(p,
+        '        final int rearRiftId;\n',
+        '        final int rearRiftId;\n        final Set<Integer> openRifts = new HashSet<>();\n')
+    replace_once(p,
+        '        float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));',
+        '        if (open) pull.openRifts.add(id);\n'
+        '        else if (pull.openRifts.remove(id)) SpatialInstability.riftClosed(pull.owner);\n'
+        '        float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));')
 
     p = java / "Phase.java"
     replace_once(p,
