@@ -69,6 +69,29 @@ parts = Path(".github/scripts/integration-gzip-parts")
 if len(list(parts.glob("v3_part_*.b64"))) != 13:
     errors.append("Riftkeep source archive parts are incomplete")
 
+# Weapon resources are rebuilt in a final isolated pass using only vanilla item models.
+from PIL import Image
+weapon_assets = RES / "assets/riftlord"
+for name in ("rift_staff", "rift_kunai", "rift_scythe"):
+    model_path = weapon_assets / "models/item" / f"{name}.json"
+    texture_path = weapon_assets / "textures/item" / f"{name}.png"
+    item_path = weapon_assets / "items" / f"{name}.json"
+    try:
+        model = json.loads(model_path.read_text(encoding="utf-8"))
+        item = json.loads(item_path.read_text(encoding="utf-8"))
+        if model.get("parent") != "minecraft:item/handheld" or len(model.get("elements", [])) < 8:
+            errors.append(f"{name}: native 3D cuboid model is missing or incomplete")
+        if item.get("model", {}).get("model") != f"riftlord:item/{name}":
+            errors.append(f"{name}: 1.21 item definition does not point to the fresh model")
+        with Image.open(texture_path) as image:
+            if image.size != (128, 128) or image.mode != "RGBA":
+                errors.append(f"{name}: fresh texture atlas is not 128x128 RGBA")
+        for ext in (".obj", ".mtl"):
+            if (weapon_assets / "models/item" / f"{name}{ext}").exists():
+                errors.append(f"{name}: stale {ext} mesh remains")
+    except Exception as exc:
+        errors.append(f"{name}: weapon asset validation failed: {exc}")
+
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.53 post-integration audit passed.")
+print("Rift Lord 1.0.54 post-integration audit passed.")
