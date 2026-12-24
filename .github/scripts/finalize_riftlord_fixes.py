@@ -41,6 +41,25 @@ if "double radius = 8.5 - 7.3 * progress;" not in abilities:
     raise SystemExit("Expanded cinematic Collapse vortex was not generated.")
 if "sendCollapseBlockDebris(level, center, false, 150);" not in abilities:
     raise SystemExit("Expanded Collapse detonation debris was not generated.")
+
+# Make the implosion and detonation visibly larger than the previous pass.
+collapse_changes = (
+    ("double radius = 8.5 - 7.3 * progress;", "double radius = 13.5 - 12.0 * progress;"),
+    ("sendCollapseBlockDebris(level, center, true, 28);", "sendCollapseBlockDebris(level, center, true, 48);"),
+    ("sendCollapseBlockDebris(level, center, false, 150);", "sendCollapseBlockDebris(level, center, false, 240);"),
+    ("double radius = ring == 0 ? 8.0 : 11.0;", "double radius = ring == 0 ? 13.0 : 18.0;"),
+    ("new net.minecraft.world.phys.AABB(center.x - 10.0, center.y - 5.0, center.z - 10.0,\n                        center.x + 10.0, center.y + 8.0, center.z + 10.0)", "new net.minecraft.world.phys.AABB(center.x - 17.0, center.y - 8.0, center.z - 17.0,\n                        center.x + 17.0, center.y + 12.0, center.z + 17.0)"),
+    ("if (distance > 9.0) continue;", "if (distance > 15.0) continue;"),
+    ("double strength = 1.0 - distance / 9.0;", "double strength = 1.0 - distance / 15.0;"),
+    ("outward.x * (2.1 + strength),\n                    0.9 + strength * 1.0, outward.z * (2.1 + strength)", "outward.x * (3.3 + strength * 1.5),\n                    1.3 + strength * 1.3, outward.z * (3.3 + strength * 1.5)"),
+    ("double force = 1.75 + ThreadLocalRandom.current().nextDouble() * 1.45;", "double force = 2.4 + ThreadLocalRandom.current().nextDouble() * 1.8;"),
+    ("1.15 + ThreadLocalRandom.current().nextDouble() * 1.35", "1.5 + ThreadLocalRandom.current().nextDouble() * 1.55"),
+)
+for old, new in collapse_changes:
+    count = abilities.count(old)
+    if count != 1:
+        raise SystemExit(f"Collapse cinematic scale anchor expected once, found {count}: {old[:80]}")
+    abilities = abilities.replace(old, new, 1)
 abilities_path.write_text(abilities, encoding="utf-8")
 
 
