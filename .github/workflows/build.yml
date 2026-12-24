@@ -177,12 +177,12 @@ jobs:
           from pathlib import Path
           path = Path("src/main/java/com/example/riftlord/worldgen/RiftCitadelPiece.java")
           source = path.read_text(encoding="utf-8")
-          package_line = "package com.example.riftlord.worldgen;\\n"
-          import_line = "import com.example.riftlord.RiftWorldgen;\\n"
+          package_line = "package com.example.riftlord.worldgen;\n"
+          import_line = "import com.example.riftlord.RiftWorldgen;\n"
           if import_line not in source:
               if source.count(package_line) != 1:
                   raise SystemExit("Cannot locate RiftCitadelPiece package declaration")
-              source = source.replace(package_line, package_line + "\\n" + import_line, 1)
+              source = source.replace(package_line, package_line + "\n" + import_line, 1)
               path.write_text(source, encoding="utf-8")
           PY
           python .github/scripts/riftlord_1_0_51_validation.py
