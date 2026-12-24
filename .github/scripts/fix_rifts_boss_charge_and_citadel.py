@@ -454,7 +454,24 @@ if "Optional.of(new GenerationStub" not in structure or "Optional.empty()" in st
     raise SystemExit("Citadel generation remains disabled.")
 if "island(context(" not in piece or "keep(context(" not in piece:
     raise SystemExit("Citadel vertical-slice generation calls are missing.")
-if "returnFromArena(player);" in arena[arena.index("static void portalContact"):arena.index("private static void trySpawnNaturalRift")]:
+portal_start = arena.find("static void portalContact(ServerPlayer player, BlockPos touchedPos)")
+portal_brace = arena.find("{", portal_start)
+if portal_start < 0 or portal_brace < 0:
+    raise SystemExit("Cannot inspect RiftArenaManager.portalContact")
+portal_depth = 0
+portal_end = -1
+for i in range(portal_brace, len(arena)):
+    if arena[i] == "{":
+        portal_depth += 1
+    elif arena[i] == "}":
+        portal_depth -= 1
+        if portal_depth == 0:
+            portal_end = i
+            break
+if portal_end < 0:
+    raise SystemExit("Cannot find end of portalContact")
+portal_body = arena[portal_brace:portal_end + 1]
+if "returnFromArena(player);" in portal_body or "enterArena(player," in portal_body:
     raise SystemExit("A synchronous portal collision transfer remains.")
 if "processPendingTransfers(server);" not in arena or "PENDING_TRANSFERS" not in arena:
     raise SystemExit("Deferred rift transfer queue is missing.")
