@@ -27,10 +27,10 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 #    immediately preceding final visual pass and are audited below.
 abilities_path = JAVA / "Abilities.java"
 abilities = abilities_path.read_text(encoding="utf-8")
-sound_pattern = r"(SoundEvents\\.WARDEN_HEARTBEAT,\\s*SoundSource\\.PLAYERS,\\s*[0-9]+(?:\\.[0-9]+)?F?,\\s*)([0-9]+(?:\\.[0-9]+)?)(?=\\))"
+sound_pattern = r"(SoundEvents\\.WARDEN_HEARTBEAT,\\s*[^;]*?,\\s*)([0-9]+(?:\\.[0-9]+)?)(?!F)(?=\\s*\\);)"
 abilities, sound_fixes = re.subn(sound_pattern, r"\\g<1>\\g<2>F", abilities)
-if sound_fixes > 1:
-    raise SystemExit(f"Collapse start sound: ambiguous non-float pitches, found {sound_fixes}")
+if sound_fixes > 2:
+    raise SystemExit(f"Collapse start sound: unexpected number of legacy double pitches, found {sound_fixes}")
 if "new BlockParticleOption(ParticleTypes.BLOCK, state)" not in abilities:
     raise SystemExit("Collapse block-fragment particle implementation is missing.")
 if "double radius = 8.5 - 7.3 * progress;" not in abilities:
