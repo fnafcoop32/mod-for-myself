@@ -20,7 +20,10 @@ checks = {
     "AbyssalAbilityManager.java": ["READY_AT.remove(id)"],
     "RiftArenaManager.java": ["ARENA_SLOTS.remove(playerId)", "ARENA_SLOT_OWNERS.remove(slot, playerId)", "processPendingTransfers(server)", "PENDING_TRANSFERS.clear()", "BlockPos playerSpawn = center.offset(0, 0, -10)"],
     "SpatialInstability.java": ["static void riftClosed(ServerLevel level)", "riftClosed(level);", "witherSpawned", "EntityType.WITHER.create(overworld)", "data.spawnWither(level)"],
-    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE"],
+    "Client.java": ["МИРОВОЙ СЛЭШ", "int filled = charge * 20 / CHARGE", "worldSlashCooldownPrompt", "new RiftWolfJumpPayload(1)"],
+    "WorldSlashCooldownPayload.java": ["world_slash_cooldown", "remainingTicks"],
+    "RiftWolfJumpPayload.java": ["rift_wolf_jump", "press"],
+    "RiftWolf.java": ["handleJumpRequest", "groundedForRiderJump", "performRuneJump"],
 }
 errors = []
 for filename, markers in checks.items():
@@ -39,8 +42,10 @@ postprocess_start = citadel_piece.find("public void postProcess(")
 postprocess_body = citadel_piece[postprocess_start:postprocess_start + 4000] if postprocess_start >= 0 else ""
 if postprocess_start < 0 or "island(context(" not in postprocess_body or "keep(context(" not in postprocess_body:
     errors.append("Citadel chunk-sliced feature generation is missing")
-if "Optional.empty()" in citadel_structure:
-    errors.append("Citadel generation is still disabled")
+if "MIN_SPAWN_DISTANCE_CHUNKS" not in citadel_structure or "Optional.empty()" not in citadel_structure:
+    errors.append("Citadel spawn-safety guard is missing")
+if "return Optional.of(new GenerationStub" not in citadel_structure:
+    errors.append("Citadel generation is disabled")
 
 stalker = (JAVA / "RiftStalkerManager.java").read_text(encoding="utf-8")
 if "MIN_RIFT_STAY" in stalker or "stayTicks <" in stalker:
@@ -60,8 +65,8 @@ for relative in (
             placement = data.get("placement", {})
             if placement.get("type") != "minecraft:random_spread" or placement.get("spacing", 0) <= placement.get("separation", 0):
                 errors.append("Rift Citadel structure-set placement is invalid")
-            if placement.get("spacing") != 20 or placement.get("separation") != 8:
-                errors.append("Rift Citadel test placement should use spacing 20 / separation 8")
+            if placement.get("spacing") != 48 or placement.get("separation") != 16:
+                errors.append("Rift Citadel placement should use safe spacing 48 / separation 16")
     except Exception as exc:
         errors.append(f"{relative}: {exc}")
 
@@ -83,6 +88,13 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
             errors.append(f"{name}: native 3D cuboid model is missing or incomplete")
         if item.get("model", {}).get("model") != f"riftlord:item/{name}":
             errors.append(f"{name}: 1.21 item definition does not point to the fresh model")
+        for element in model.get("elements", []):
+            for face in element.get("faces", {}).values():
+                uv = face.get("uv", [])
+                if len(uv) != 4 or min(uv) < 0 or max(uv) > 16:
+                    errors.append(f"{name}: invalid Minecraft model UV coordinates {uv}")
+                if face.get("texture") != "#layer0":
+                    errors.append(f"{name}: model face references an undefined texture key")
         with Image.open(texture_path) as image:
             if image.size != (128, 128) or image.mode != "RGBA":
                 errors.append(f"{name}: fresh texture atlas is not 128x128 RGBA")
@@ -94,4 +106,4 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
 
 if errors:
     raise SystemExit("\n".join(errors))
-print("Rift Lord 1.0.54 post-integration audit passed.")
+print("Rift Lord 1.0.55 post-integration audit passed.")
