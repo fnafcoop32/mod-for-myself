@@ -374,7 +374,7 @@ wither_method = """    private void spawnWither(ServerLevel source) {
 
 """
 instability = instability_path.read_text(encoding="utf-8")
-instability_anchor = "    /** Natural rifts calm the closest observer when they collapse on their own. */"
+instability_anchor = "    /** Natural rifts reduce the shared world value once when a nearby player witnesses their collapse. */"
 if instability.count(instability_anchor) != 1:
     raise SystemExit("Spatial instability boss method insertion point not found.")
 instability_path.write_text(instability.replace(instability_anchor, wither_method + instability_anchor, 1), encoding="utf-8")
