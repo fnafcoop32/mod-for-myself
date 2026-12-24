@@ -293,14 +293,21 @@ replace_once(
         player.teleportTo(arena, playerSpawn.getX() + 0.5, center.getY(),
                 playerSpawn.getZ() + 0.5, Set.of(), player.getYRot(), player.getXRot());"""
 )
-replace_once(
-    arena_path,
-    """    private static void cleanupOnLogout(Player player) {
-        PORTAL_COOLDOWN.remove(player.getUUID());""",
-    """    private static void cleanupOnLogout(Player player) {
-        PORTAL_COOLDOWN.remove(player.getUUID());
-        PENDING_TRANSFERS.remove(player.getUUID());"""
-)
+arena = arena_path.read_text(encoding="utf-8")
+cleanup_marker = "private static void cleanupOnLogout(Player player)"
+cleanup_pos = arena.find(cleanup_marker)
+if cleanup_pos < 0:
+    raise SystemExit("Cannot find RiftArenaManager.cleanupOnLogout")
+cleanup_brace = arena.find("{", cleanup_pos)
+if cleanup_brace < 0:
+    raise SystemExit("Cannot find cleanupOnLogout body")
+cleanup_end = arena.find("\n    }", cleanup_brace)
+if cleanup_end < 0:
+    raise SystemExit("Cannot find end of cleanupOnLogout")
+cleanup_body = arena[cleanup_brace:cleanup_end]
+if "PENDING_TRANSFERS.remove(player.getUUID())" not in cleanup_body:
+    arena = arena[:cleanup_brace + 1] + "\n        PENDING_TRANSFERS.remove(player.getUUID());" + arena[cleanup_brace + 1:]
+arena_path.write_text(arena, encoding="utf-8")
 
 
 # 3. Spawn a vanilla Wither when the save-wide instability reaches its cap.
