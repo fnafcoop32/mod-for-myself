@@ -31,6 +31,14 @@ sound_pattern = r"(SoundEvents\\.WARDEN_HEARTBEAT,\\s*[^;]*?,\\s*)([0-9]+(?:\\.[
 abilities, sound_fixes = re.subn(sound_pattern, r"\\g<1>\\g<2>F", abilities)
 if sound_fixes > 2:
     raise SystemExit(f"Collapse start sound: unexpected number of legacy double pitches, found {sound_fixes}")
+# progress is double by design; explicitly narrow the heartbeat pitch expression.
+abilities, expression_fixes = re.subn(
+    r"SoundSource\\.PLAYERS,\\s*0\\.8F,\\s*0\\.55F\\s*\\+\\s*progress\\s*\\*\\s*0\\.45F\\)",
+    "SoundSource.PLAYERS, 0.8F, (float)(0.55F + progress * 0.45F))",
+    abilities,
+)
+if expression_fixes > 1:
+    raise SystemExit(f"Collapse heartbeat pitch expression is ambiguous: {expression_fixes}")
 if "new BlockParticleOption(ParticleTypes.BLOCK, state)" not in abilities:
     raise SystemExit("Collapse block-fragment particle implementation is missing.")
 if "double radius = 8.5 - 7.3 * progress;" not in abilities:
