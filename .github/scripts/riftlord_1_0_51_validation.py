@@ -7,6 +7,8 @@ RES = Path("src/main/resources")
 checks = {
     "RiftLord.java": ["RiftWorldgen.register(bus)"],
     "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)", "net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType"],
+    "worldgen/RiftCitadelStructure.java": ["return Optional.empty();"],
+
     "worldgen/RiftCitadelPiece.java": ["import com.example.riftlord.RiftWorldgen;"],
     "RiftMobs.java": ["private long despawnAtGameTime", 'tag.putLong("RiftDespawnAt", despawnAtGameTime)', "server.getGameTime() >= despawnAtGameTime"],
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F", "READY_AT.remove(id)"],
@@ -28,6 +30,13 @@ for filename, markers in checks.items():
     for marker in markers:
         if marker not in source:
             errors.append(f"{filename}: missing {marker!r}")
+
+citadel_structure = (JAVA / "worldgen/RiftCitadelStructure.java").read_text(encoding="utf-8")
+citadel_piece = (JAVA / "worldgen/RiftCitadelPiece.java").read_text(encoding="utf-8")
+postprocess_start = citadel_piece.find("public void postProcess(")
+postprocess_end = citadel_piece.find("\\n    }", postprocess_start)
+if postprocess_start < 0 or postprocess_end < 0 or "return;" not in citadel_piece[postprocess_start:postprocess_end]:
+    errors.append("Citadel piece block placement must remain disabled until worldgen regression is resolved")
 
 stalker = (JAVA / "RiftStalkerManager.java").read_text(encoding="utf-8")
 if "MIN_RIFT_STAY" in stalker or "stayTicks <" in stalker:
