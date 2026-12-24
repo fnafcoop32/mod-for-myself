@@ -158,7 +158,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.45/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.46/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -175,6 +175,46 @@ jobs:
             echo "Gradle build failed (possibly a transient Maven rate limit); retry $((attempt + 1))/4 in 15 seconds."
             sleep 15
           done
+      - name: Package complete mod project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="dist/riftlord-full-project"
+          mkdir -p "$ROOT/mdk"
+          cp -a mdk/gradlew mdk/gradlew.bat mdk/gradle mdk/build.gradle mdk/settings.gradle mdk/gradle.properties mdk/src "$ROOT/mdk/"
+          mkdir -p "$ROOT/.github"
+          cp -a .github/scripts .github/workflows "$ROOT/.github/"
+          cp -a riftlord_src.zip riftlord_source_updated.zip "$ROOT/"
+          cat > "$ROOT/README.md" <<'EOF'
+          # Rift Lord — полный проект
+
+          Версия мода: 1.0.46
+          Minecraft: 1.21.1
+          NeoForge: 21.1.268
+          Java: 21
+
+          ## Сборка готового JAR
+
+          Откройте папку `mdk` как Gradle-проект в IDE или выполните из неё:
+
+          - Windows: `gradlew.bat build`
+          - Linux/macOS: `./gradlew build`
+
+          Готовый мод появится в `mdk/build/libs/`.
+
+          ## Структура
+
+          - `mdk/src/main/java` — Java-исходники мода, включая способности и сущности.
+          - `mdk/src/main/resources` — текстуры, модели, рецепты, локализации и данные.
+          - `.github/scripts` — генераторы и патчи сборки.
+          - `.github/workflows` — workflow автоматической сборки.
+          - `riftlord_src.zip`, `riftlord_source_updated.zip` — исходные архивы, используемые для подготовки.
+          EOF
+          (cd dist && zip -qr riftlord-full-project.zip riftlord-full-project)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riftlord-full-project
+          path: dist/riftlord-full-project.zip
       - uses: actions/upload-artifact@v4
         with:
           name: riftlord-jar
