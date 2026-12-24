@@ -196,6 +196,14 @@ jobs:
           Path(".github/scripts/optimize_citadel_slices.py").write_bytes(gzip.decompress(base64.b64decode(encoded, validate=True)))
           PY
           python .github/scripts/optimize_citadel_slices.py
+          python - <<'PY'
+          import base64, gzip
+          from pathlib import Path
+          encoded = Path(".github/scripts/add_curios_artifacts_and_echo.py.gz.b64").read_text(encoding="ascii").strip()
+          Path(".github/scripts/add_curios_artifacts_and_echo.py").write_bytes(
+              gzip.decompress(base64.b64decode(encoded, validate=True)))
+          PY
+          python .github/scripts/add_curios_artifacts_and_echo.py
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
@@ -203,6 +211,41 @@ jobs:
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
           sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.57/' mdk/gradle.properties
+          printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("mdk/build.gradle")
+          source = p.read_text(encoding="utf-8")
+          repo_anchor = """repositories {
+              // Add here additional repositories if required by some of the dependencies below.
+          }
+          """
+          repo_replacement = """repositories {
+              maven {
+                  name = 'Illusive Soulworks maven'
+                  url = 'https://maven.theillusivec4.top/'
+              }
+          }
+          """
+          if "maven.theillusivec4.top" not in source:
+              if source.count(repo_anchor) != 1:
+                  raise SystemExit("Cannot add Curios maven repository to generated MDK.")
+              source = source.replace(repo_anchor, repo_replacement, 1)
+          dep_anchor = """dependencies {
+              // Example optional mod dependency with JEI
+          """
+          dep_replacement = """dependencies {
+              compileOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}:api"
+              runtimeOnly "top.theillusivec4.curios:curios-neoforge:${curios_version}"
+
+              // Example optional mod dependency with JEI
+          """
+          if "curios-neoforge:${curios_version}:api" not in source:
+              if source.count(dep_anchor) != 1:
+                  raise SystemExit("Cannot add Curios API dependencies to generated MDK.")
+              source = source.replace(dep_anchor, dep_replacement, 1)
+          p.write_text(source, encoding="utf-8")
+          PY
       - name: Build
         shell: bash
         run: |
