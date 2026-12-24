@@ -154,9 +154,11 @@ if source.count(old_payload) != 1:
     raise SystemExit("Cannot instrument the UsePayload handler safely.")
 source = source.replace(old_payload, new_payload, 1)
 
-old_player_tick = '        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Abilities.tick(e.getEntity()));'
-new_player_tick = '''        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
-            Abilities.tick(e.getEntity());
+listener_anchor = '        TABS.register(bus);'
+listeners = '''        TABS.register(bus);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent e) ->
+                RiftlordDiagnostics.register(e));
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
             if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player
                     && player.tickCount % 20 == 0
                     && player.getVehicle() instanceof RiftWolf wolf) {
@@ -169,47 +171,17 @@ new_player_tick = '''        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Pos
                                 + " passengers=" + wolf.getPassengers().size());
             }
         });
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent e) ->
-                RiftlordDiagnostics.register(e));
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Pre e) ->
-                RiftlordDiagnostics.tickStart());'''
-if source.count(old_player_tick) != 1:
-    raise SystemExit("Cannot instrument PlayerTickEvent.Post safely.")
-source = source.replace(old_player_tick, new_player_tick, 1)
-
-old_server_tick = '''        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> {
-            Abilities.serverTick(e.getServer());
-            RiftArenaManager.serverTick(e.getServer());
-        });'''
-new_server_tick = '''        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> {
-            Abilities.serverTick(e.getServer());
-            RiftArenaManager.serverTick(e.getServer());
-            RiftlordDiagnostics.tickEnd(e.getServer());
-        });'''
-if source.count(old_server_tick) != 1:
-    raise SystemExit("Cannot instrument ServerTickEvent.Post safely.")
-source = source.replace(old_server_tick, new_server_tick, 1)
-
-old_logout = '        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> Abilities.forget(e.getEntity()));'
-new_logout = '''        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) ->
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) ->
                 RiftlordDiagnostics.event("PLAYER_LOGIN", RiftlordDiagnostics.describe(e.getEntity())));
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
-            RiftlordDiagnostics.event("PLAYER_LOGOUT", RiftlordDiagnostics.describe(e.getEntity()));
-            Abilities.forget(e.getEntity());
-        });'''
-if source.count(old_logout) != 1:
-    raise SystemExit("Cannot instrument player logout safely.")
-source = source.replace(old_logout, new_logout, 1)
-
-old_stop = '        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> Abilities.clearAllDomains());'
-new_stop = '''        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
-            RiftlordDiagnostics.event("SERVER_STOPPING", "server is stopping");
-            Abilities.clearAllDomains();
-        });'''
-if source.count(old_stop) != 1:
-    raise SystemExit("Cannot instrument server shutdown safely.")
-source = source.replace(old_stop, new_stop, 1)
-
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) ->
+                RiftlordDiagnostics.event("PLAYER_LOGOUT", RiftlordDiagnostics.describe(e.getEntity())));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Pre e) ->
+                RiftlordDiagnostics.tickStart());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) ->
+                RiftlordDiagnostics.tickEnd(e.getServer()));'''
+if source.count(listener_anchor) != 1:
+    raise SystemExit("Cannot locate TABS registration for diagnostic event hooks.")
+source = source.replace(listener_anchor, listeners, 1)
 old_ctor = '    public RiftLord(IEventBus bus) {'
 new_ctor = '''    public RiftLord(IEventBus bus) {
         RiftlordDiagnostics.boot();'''
