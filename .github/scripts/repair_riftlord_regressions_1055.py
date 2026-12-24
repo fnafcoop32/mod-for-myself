@@ -272,7 +272,7 @@ replace_once(
 
     private boolean groundedForRiderJump() {
         if (onGround() && getDeltaMovement().y <= 0.08) return true;
-        double feetY = getBoundingBox().minY();
+        double feetY = getBoundingBox().minY;
         BlockPos belowFeet = BlockPos.containing(getX(), feetY - 0.11, getZ());
         return getDeltaMovement().y <= 0.08
                 && feetY - (belowFeet.getY() + 1.0) <= 0.12
