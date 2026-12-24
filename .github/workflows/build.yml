@@ -120,6 +120,14 @@ jobs:
           python .github/scripts/add_phase_flight_scythe_and_abyssal.py
           python .github/scripts/add_rift_wolf.py
           python .github/scripts/redraw_weapon_atlases.py
+          # Restore the original Wolf's Gravestone OBJ-like cuboids and install the
+          # Abyssal barrier ability after all base feature scripts have completed.
+          python - <<'PY'
+          import base64, gzip, pathlib
+          parts = [pathlib.Path(f".github/scripts/abyssal_patch/part_{i:02}.b64").read_text().strip() for i in range(1, 4)]
+          pathlib.Path(".github/scripts/abyssal_patch.py").write_bytes(gzip.decompress(base64.b64decode("".join(parts))))
+          PY
+          python .github/scripts/abyssal_patch.py
           python - <<'PY'
           import base64, gzip, pathlib
           encoded = pathlib.Path(".github/scripts/add_riftlord_soundscape.py.gz.b64").read_text().strip()
@@ -132,7 +140,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.43/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.44/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
