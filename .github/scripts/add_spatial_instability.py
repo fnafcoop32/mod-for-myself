@@ -275,7 +275,7 @@ def apply(root: Path) -> None:
         clearPortalCells(level, base, facing, null);
     }
 
-    private static void clearPortalCells(ServerLevel level, BlockPos base, Direction facing, ServerPlayer beneficiary) {
+    private static void clearPortalCells(ServerLevel level, BlockPos base, Direction facing, Player beneficiary) {
         Direction right = facing.getClockWise();
         boolean removed = false;
         for (int dx = -1; dx <= 1; dx++) {
@@ -329,7 +329,7 @@ def apply(root: Path) -> None:
         '        clearPortal(source);\n        BlockPos center = arenaCenter(player.getUUID());',
         '        clearPortal(source, player);\n        BlockPos center = arenaCenter(player.getUUID());')
     replace_once(p,
-        '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing);\n'
+        '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing, player);\n'
         '        } else {\n            destination = overworld.getSharedSpawnPos();',
         '            if (run.exitPortalBase != null) clearPortalCells(run.arena, run.exitPortalBase, run.exitFacing, player);\n'
         '        } else {\n            destination = overworld.getSharedSpawnPos();')
