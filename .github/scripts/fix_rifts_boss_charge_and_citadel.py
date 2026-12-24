@@ -385,24 +385,27 @@ if "private void spawnWither(ServerLevel source)" not in instability:
 # 4. Replace the literal pipe characters in the World Slash action bar with a
 # compact crimson segmented meter, drawn as part of the mod HUD.
 client_path = JAVA / "Client.java"
-replace_once(
-    client_path,
-    """        ActiveDomain own = ACTIVE_DOMAINS.get(mc.player.getId());
-        if (own != null) {
-            int left = (int) Math.max(0, 600 - (mc.level.getGameTime() - own.since()));
-            int x = g.guiWidth() / 2 - 50;
-            g.fill(x, 8, x + 100, 12, 0xAA000000);
-            g.fill(x, 8, x + left / 6, 12, 0xFFD01830);
-        }""",
-    """        ActiveDomain own = ACTIVE_DOMAINS.get(mc.player.getId());
-        if (own != null) {
-            int left = (int) Math.max(0, 600 - (mc.level.getGameTime() - own.since()));
-            int x = g.guiWidth() / 2 - 50;
-            g.fill(x, 8, x + 100, 12, 0xAA000000);
-            g.fill(x, 8, x + left / 6, 12, 0xFFD01830);
-        }
-
-        if (held > 0) {
+client_source = client_path.read_text(encoding="utf-8")
+hud_signature = "private static void hud(GuiGraphics g, DeltaTracker delta)"
+hud_start = client_source.find(hud_signature)
+if hud_start < 0:
+    raise SystemExit("Cannot find Client.hud method")
+hud_brace = client_source.find("{", hud_start)
+if hud_brace < 0:
+    raise SystemExit("Cannot find Client.hud body")
+depth = 0
+hud_end = -1
+for i in range(hud_brace, len(client_source)):
+    if client_source[i] == "{":
+        depth += 1
+    elif client_source[i] == "}":
+        depth -= 1
+        if depth == 0:
+            hud_end = i
+            break
+if hud_end < 0:
+    raise SystemExit("Cannot find end of Client.hud method")
+charge_hud = """        if (held > 0) {
             int charge = Math.min(CHARGE, held);
             int centerX = g.guiWidth() / 2;
             int panelX = centerX - 85;
@@ -428,8 +431,10 @@ replace_once(
             String status = charge == CHARGE ? "ГОТОВО" : (charge * 100 / CHARGE) + "%";
             g.drawCenteredString(mc.font, Component.literal(status),
                     centerX, panelY + 23, charge == CHARGE ? 0xFFFFA0B0 : 0xFFD95A70);
-        }"""
-)
+        }
+"""
+client_source = client_source[:hud_end] + "\\n" + charge_hud + client_source[hud_end:]
+client_path.write_text(client_source, encoding="utf-8")
 replace_once(
     client_path,
     """        int bars = held * 10 / CHARGE;
