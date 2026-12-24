@@ -163,11 +163,11 @@ jobs:
           python - <<'PY'
           import base64, gzip
           from pathlib import Path
-          parts = sorted(Path(".github/scripts/integration-gzip-parts").glob("part_*.b64"))
-          if len(parts) != 12:
-              raise SystemExit(f"Expected 12 integration script parts, found {len(parts)}")
+          parts = sorted(Path(".github/scripts/integration-gzip-parts").glob("v3_part_*.b64"))
+          if len(parts) != 13:
+              raise SystemExit(f"Expected 13 integration script parts, found {len(parts)}")
           encoded = "".join(part.read_text(encoding="ascii").strip() for part in parts)
-          if len(encoded) != 5960:
+          if len(encoded) != 6060:
               raise SystemExit(f"Integration script bundle has unexpected length: {len(encoded)}")
           source = gzip.decompress(base64.b64decode(encoded, validate=True))
           Path(".github/scripts/integrate_riftkeep_and_fix_regressions.py").write_bytes(source)
