@@ -188,13 +188,14 @@ jobs:
           python .github/scripts/fix_rifts_boss_charge_and_citadel.py
           # Drop all OBJ/MTL and old atlases, then install only vanilla 3D item JSON models.
           python .github/scripts/rebuild_weapon_assets_from_scratch.py
+          python .github/scripts/repair_riftlord_regressions_1055.py
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.54/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.55/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -226,7 +227,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.54
+          Версия мода: 1.0.55
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
