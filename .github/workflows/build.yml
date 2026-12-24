@@ -213,51 +213,47 @@ jobs:
           from pathlib import Path
           path = Path("src/main/java/com/example/riftlord/Client.java")
           source = path.read_text(encoding="utf-8")
-          replacements = (
-              (
-                  '    private static final KeyMapping ABYSSAL_ECHO_KEY = key("abyssal_echo", InputConstants.KEY_N);\n',
-                  '    private static final KeyMapping ABYSSAL_ECHO_KEY = KEYS[0];\n',
-                  "shared R key mapping"
-              ),
-              (
-                  "            e.register(ABYSSAL_ECHO_KEY);\n",
-                  "",
-                  "duplicate key registration"
-              ),
-              (
-                  """            for (int i = 0; i < KEYS.length; i++)
-                  while (KEYS[i].consumeClick())
-                      if (i != 2) PacketDistributor.sendToServer(new UsePayload(i));
-              while (ABYSSAL_KEY.consumeClick())
-                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));
-              while (ABYSSAL_ECHO_KEY.consumeClick())
-                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));
-          """,
-                  """            for (int i = 0; i < KEYS.length; i++) {
-                  while (KEYS[i].consumeClick()) {
-                      if (i == 0) {
-                          // R is shared: route by the armor set actually worn.
-                          if (mc.player != null && AbyssalAbilityManager.fullSet(mc.player)) {
-                              PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));
-                          } else if (mc.player != null && Abilities.fullSet(mc.player)) {
-                              PacketDistributor.sendToServer(new UsePayload(0));
-                          }
-                      } else if (i != 2) {
-                          PacketDistributor.sendToServer(new UsePayload(i));
-                      }
-                  }
-              }
-              while (ABYSSAL_KEY.consumeClick())
-                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));
-          """,
-                  "R key armor-based ability routing"
-              )
+          old_decl = '    private static final KeyMapping ABYSSAL_ECHO_KEY = key("abyssal_echo", InputConstants.KEY_N);\n'
+          if source.count(old_decl) != 1:
+              raise SystemExit("Expected one separate Echo key declaration; refusing an unsafe edit.")
+          source = source.replace(old_decl,
+              '    private static final KeyMapping ABYSSAL_ECHO_KEY = KEYS[0];\n', 1)
+
+          old_register = "            e.register(ABYSSAL_ECHO_KEY);\n"
+          if source.count(old_register) != 1:
+              raise SystemExit("Expected one separate Echo key registration.")
+          source = source.replace(old_register, "", 1)
+
+          old_loop = (
+              "            for (int i = 0; i < KEYS.length; i++)\n"
+              "                while (KEYS[i].consumeClick())\n"
+              "                    if (i != 2) PacketDistributor.sendToServer(new UsePayload(i));\n"
+              "            while (ABYSSAL_KEY.consumeClick())\n"
+              "                PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));\n"
+              "            while (ABYSSAL_ECHO_KEY.consumeClick())\n"
+              "                PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));\n"
           )
-          for old, new, label in replacements:
-              count = source.count(old)
-              if count != 1:
-                  raise SystemExit(f"Expected one {label} anchor, found {count}; refusing an unsafe edit.")
-              source = source.replace(old, new, 1)
+          new_loop = (
+              "            for (int i = 0; i < KEYS.length; i++) {\n"
+              "                while (KEYS[i].consumeClick()) {\n"
+              "                    if (i == 0) {\n"
+              "                        // R is shared: route by the armor set actually worn.\n"
+              "                        if (mc.player != null && AbyssalAbilityManager.fullSet(mc.player)) {\n"
+              "                            PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));\n"
+              "                        } else if (mc.player != null && Abilities.fullSet(mc.player)) {\n"
+              "                            PacketDistributor.sendToServer(new UsePayload(0));\n"
+              "                        }\n"
+              "                    } else if (i != 2) {\n"
+              "                        PacketDistributor.sendToServer(new UsePayload(i));\n"
+              "                    }\n"
+              "                }\n"
+              "            }\n"
+              "            while (ABYSSAL_KEY.consumeClick())\n"
+              "                PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));\n"
+          )
+          if source.count(old_loop) != 1:
+              raise SystemExit("Expected one complete key dispatch block; refusing an unsafe edit.")
+          source = source.replace(old_loop, new_loop, 1)
           if 'key("slash", InputConstants.KEY_R)' not in source:
               raise SystemExit("Normal slash is not bound to R.")
           if "ABYSSAL_ECHO_KEY = KEYS[0]" not in source:
@@ -265,8 +261,7 @@ jobs:
           if "while (ABYSSAL_ECHO_KEY.consumeClick())" in source:
               raise SystemExit("Separate Echo key handler remains and could double-fire.")
           path.write_text(source, encoding="utf-8")
-          print("R now routes normal slash or Rift Echo by the equipped armor set; no duplicate key mapping.")
-          PY
+          print("R routes normal slash or Rift Echo by the equipped armor set; one key event only.")
           PY
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
