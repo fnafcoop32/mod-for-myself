@@ -108,7 +108,8 @@ checks = {
     ],
     "SpatialInstabilityPayload.java": [
         "spatial_instability",
-        "buf.writeVarInt",
+        "StreamCodec.composite",
+        "ByteBufCodecs.VAR_INT",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
