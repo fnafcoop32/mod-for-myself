@@ -34,8 +34,8 @@ for filename, markers in checks.items():
 citadel_structure = (JAVA / "worldgen/RiftCitadelStructure.java").read_text(encoding="utf-8")
 citadel_piece = (JAVA / "worldgen/RiftCitadelPiece.java").read_text(encoding="utf-8")
 postprocess_start = citadel_piece.find("public void postProcess(")
-postprocess_end = citadel_piece.find("\\n    }", postprocess_start)
-if postprocess_start < 0 or postprocess_end < 0 or "return;" not in citadel_piece[postprocess_start:postprocess_end]:
+postprocess_body = citadel_piece[postprocess_start:postprocess_start + 500] if postprocess_start >= 0 else ""
+if postprocess_start < 0 or "return;" not in postprocess_body:
     errors.append("Citadel piece block placement must remain disabled until worldgen regression is resolved")
 
 stalker = (JAVA / "RiftStalkerManager.java").read_text(encoding="utf-8")
