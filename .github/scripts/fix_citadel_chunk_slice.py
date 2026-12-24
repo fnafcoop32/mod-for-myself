@@ -49,14 +49,19 @@ method = method.replace(anchor, replacement, 1)
 if method.count("cTouches(box,") != 4:
     raise SystemExit(f"Expected 4 horizontal feature checks before clipping, found {method.count('cTouches(box,')}")
 method = method.replace("cTouches(box,", "cTouches(slice,")
-if method.count("context(level, box,") != 12:
-    raise SystemExit(f"Expected 12 feature contexts before clipping, found {method.count('context(level, box,')}")
+if method.count("context(level, box,") != 14:
+    raise SystemExit(f"Expected 14 feature contexts before clipping, found {method.count('context(level, box,')}")
 method = method.replace("context(level, box,", "context(level, slice,")
-if "box.maxY()" in method or "box.minY()" in method:
-    # Only the six intersection calculations at the beginning may reference the original box.
-    after_clip = method[method.find("int cx ="):]
-    if "box.maxY()" in after_clip or "box.minY()" in after_clip:
-        raise SystemExit("An unclipped vertical feature test remains in Citadel postProcess")
+# Vertical feature gates must use the clipped slice too; only the initial
+# intersection calculations above may read the original caller box.
+clip_index = method.find("int cx =")
+if clip_index < 0:
+    raise SystemExit("Citadel slice origin anchor disappeared")
+clip_tail = method[clip_index:]
+clip_tail = clip_tail.replace("box.maxY()", "slice.maxY()").replace("box.minY()", "slice.minY()")
+method = method[:clip_index] + clip_tail
+if "box.maxY()" in clip_tail or "box.minY()" in clip_tail:
+    raise SystemExit("An unclipped vertical feature test remains in Citadel postProcess")
 if "context(level, box," in method or "cTouches(box," in method:
     raise SystemExit("A feature still uses the original unbounded Citadel box")
 source = source[:brace] + method + source[end + 1:]
