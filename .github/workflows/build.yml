@@ -211,8 +211,14 @@ jobs:
           python .github/scripts/add_curios_artifacts_and_echo.py
           python - <<'PY'
           from pathlib import Path
+          import json
           path = Path("src/main/java/com/example/riftlord/Client.java")
           source = path.read_text(encoding="utf-8")
+          old_mapping = '            key("slash", InputConstants.KEY_R), key("double", InputConstants.KEY_G),\n'
+          if source.count(old_mapping) != 1:
+              raise SystemExit("Expected the original R slash mapping exactly once.")
+          source = source.replace(old_mapping,
+              '            key("rift_ability", InputConstants.KEY_R), key("double", InputConstants.KEY_G),\n', 1)
           old_decl = '    private static final KeyMapping ABYSSAL_ECHO_KEY = key("abyssal_echo", InputConstants.KEY_N);\n'
           if source.count(old_decl) != 1:
               raise SystemExit("Expected one separate Echo key declaration; refusing an unsafe edit.")
@@ -254,14 +260,21 @@ jobs:
           if source.count(old_loop) != 1:
               raise SystemExit("Expected one complete key dispatch block; refusing an unsafe edit.")
           source = source.replace(old_loop, new_loop, 1)
-          if 'key("slash", InputConstants.KEY_R)' not in source:
-              raise SystemExit("Normal slash is not bound to R.")
+          if 'key("rift_ability", InputConstants.KEY_R)' not in source:
+              raise SystemExit("Shared armor ability key is not using a fresh R mapping.")
           if "ABYSSAL_ECHO_KEY = KEYS[0]" not in source:
               raise SystemExit("Rift Echo is not sharing the R key mapping.")
           if "while (ABYSSAL_ECHO_KEY.consumeClick())" in source:
               raise SystemExit("Separate Echo key handler remains and could double-fire.")
           path.write_text(source, encoding="utf-8")
-          print("R routes normal slash or Rift Echo by the equipped armor set; one key event only.")
+          for filename, label in (("ru_ru.json", "Способность комплекта"),
+                                  ("en_us.json", "Armor Ability")):
+              lang_path = Path("src/main/resources/assets/riftlord/lang") / filename
+              language = json.loads(lang_path.read_text(encoding="utf-8"))
+              language["key.riftlord.rift_ability"] = label
+              lang_path.write_text(json.dumps(language, ensure_ascii=False, indent=2) + "\\n",
+                                   encoding="utf-8")
+          print("R routes normal slash or Rift Echo by the equipped armor set; one fresh key mapping only.")
           PY
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
