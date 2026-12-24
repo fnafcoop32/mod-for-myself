@@ -108,7 +108,7 @@ checks = {
     ],
     "SpatialInstabilityPayload.java": [
         "spatial_instability",
-        "SpatialInstabilityPayload::value",
+        "buf.writeVarInt",
     ],
     "RiftRefineryBlock.java": [
         "extends FurnaceBlock",
