@@ -158,13 +158,23 @@ jobs:
           python .github/scripts/world_spatial_instability.py
           python .github/scripts/simplify_abyssal_portal_blade.py
           python .github/scripts/apply_abyssal_stalker_bundle.py
+          # Validate the unmodified generated baseline first, then apply the post-build integration patch.
           python .github/scripts/final_build_validation.py
+          python - <<'PY'
+          import base64, gzip
+          from pathlib import Path
+          encoded = Path(".github/scripts/integrate_riftkeep_and_fix_regressions.py.gz.b64").read_text(encoding="ascii").strip()
+          source = gzip.decompress(base64.b64decode(encoded, validate=True))
+          Path(".github/scripts/integrate_riftkeep_and_fix_regressions.py").write_bytes(source)
+          PY
+          python .github/scripts/integrate_riftkeep_and_fix_regressions.py
+          python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
         run: |
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.50/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.51/' mdk/gradle.properties
       - name: Build
         shell: bash
         run: |
@@ -196,7 +206,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.50
+          Версия мода: 1.0.51
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
