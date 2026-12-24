@@ -433,7 +433,7 @@ charge_hud = """        if (held > 0) {
                     centerX, panelY + 23, charge == CHARGE ? 0xFFFFA0B0 : 0xFFD95A70);
         }
 """
-client_source = client_source[:hud_end] + "\\n" + charge_hud + client_source[hud_end:]
+client_source = client_source[:hud_end] + chr(10) + charge_hud + client_source[hud_end:]
 client_path.write_text(client_source, encoding="utf-8")
 replace_once(
     client_path,
