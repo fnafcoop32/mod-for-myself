@@ -15,6 +15,7 @@ def replace_once(path: Path, old: str, new: str) -> None:
 
 MANAGER = r'''package com.example.riftlord;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 
@@ -103,12 +105,17 @@ final class SpatialInstability extends SavedData {
         if (player.tickCount % interval != 0) return;
 
         int count = value >= 80 ? 5 : value >= 60 ? 4 : value >= 40 ? 3 : value >= 20 ? 2 : 1;
-        double radius = 0.9 + value / 95.0;
+        // The shared infection stains the nearby environment, not the player's body.
+        int radius = 8 + value / 10;
         for (int i = 0; i < count; i++) {
             double angle = level.random.nextDouble() * Math.PI * 2.0;
-            double x = player.getX() + Math.cos(angle) * radius;
-            double y = player.getY() + 0.15 + level.random.nextDouble() * Math.max(0.7, player.getBbHeight() + 1.4);
-            double z = player.getZ() + Math.sin(angle) * radius;
+            double distance = 4.0 + level.random.nextDouble() * radius;
+            int x = (int) Math.floor(player.getX() + Math.cos(angle) * distance);
+            int z = (int) Math.floor(player.getZ() + Math.sin(angle) * distance);
+            BlockPos sample = new BlockPos(x, player.blockPosition().getY(), z);
+            if (!level.hasChunkAt(sample)) continue;
+            int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+            double y = surfaceY + 0.12 + level.random.nextDouble() * 1.8;
             level.sendParticles(CrimsonDimension.scarletDust(0.65F + value / 110.0F),
                     x, y, z, 1, 0.025, 0.035, 0.025, 0.003);
             if (value >= 20 && (i & 1) == 0) {
@@ -177,7 +184,7 @@ p.write_text(client, encoding="utf-8")
 p = JAVA / "Abilities.java"
 replace_once(p,
     '        SpatialInstability.add(p);',
-    '        if (id >= 2) SpatialInstability.add(p);')
+    '        if (id == 3) SpatialInstability.add(p);')
 replace_once(p,
     '        FLYING.add(slash);\n        SpatialInstability.add(player);',
     '        FLYING.add(slash);')
