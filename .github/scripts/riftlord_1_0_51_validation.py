@@ -6,7 +6,7 @@ RES = Path("src/main/resources")
 
 checks = {
     "RiftLord.java": ["RiftWorldgen.register(bus)"],
-    "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)"],
+    "RiftWorldgen.java": ["RIFT_CITADEL", "PIECE_TYPES.register(modEventBus)", "net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType"],
     "RiftMobs.java": ["private long despawnAtGameTime", 'tag.putLong("RiftDespawnAt", despawnAtGameTime)', "server.getGameTime() >= despawnAtGameTime"],
     "RiftStalkerManager.java": ["APPEAR_CHANCE = 0.12F", "CORE_DROP_CHANCE = 0.33F", "READY_AT.remove(id)"],
     "RiftKunaiManager.java": ["player.getServer().overworld().getGameTime() + 300L", "now >= mark.expiresAt()"],
@@ -49,8 +49,8 @@ for relative in (
     except Exception as exc:
         errors.append(f"{relative}: {exc}")
 
-parts = Path(".github/scripts/riftkeep-parts")
-if len(list(parts.glob("part_*.b64"))) < 7:
+parts = Path(".github/scripts/integration-gzip-parts")
+if len(list(parts.glob("v3_part_*.b64"))) != 13:
     errors.append("Riftkeep source archive parts are incomplete")
 
 if errors:
