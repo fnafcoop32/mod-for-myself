@@ -127,7 +127,7 @@ replace_once(
     "dedicated Collapse input dispatch",
 )
 
-for filename, key_label in (("ru_ru.json", "Коллапс Бездны"), ("en_us.json", "Abyss Collapse")):
+for filename, key_label in (("ru_ru.json", "Коллапс пространства"), ("en_us.json", "Spatial Collapse")):
     path = LANG / filename
     data = json.loads(path.read_text(encoding="utf-8"))
     data["key.riftlord.collapse"] = key_label
