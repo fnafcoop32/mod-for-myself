@@ -213,18 +213,60 @@ jobs:
           from pathlib import Path
           path = Path("src/main/java/com/example/riftlord/Client.java")
           source = path.read_text(encoding="utf-8")
-          fixes = (
-              ('key("slash", InputConstants.KEY_R)', 'key("slash", InputConstants.KEY_U)'),
-              ('key("abyssal_echo", InputConstants.KEY_N)', 'key("abyssal_echo", InputConstants.KEY_R)'),
+          replacements = (
+              (
+                  '    private static final KeyMapping ABYSSAL_ECHO_KEY = key("abyssal_echo", InputConstants.KEY_N);\n',
+                  '    private static final KeyMapping ABYSSAL_ECHO_KEY = KEYS[0];\n',
+                  "shared R key mapping"
+              ),
+              (
+                  "            e.register(ABYSSAL_ECHO_KEY);\n",
+                  "",
+                  "duplicate key registration"
+              ),
+              (
+                  """            for (int i = 0; i < KEYS.length; i++)
+                  while (KEYS[i].consumeClick())
+                      if (i != 2) PacketDistributor.sendToServer(new UsePayload(i));
+              while (ABYSSAL_KEY.consumeClick())
+                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));
+              while (ABYSSAL_ECHO_KEY.consumeClick())
+                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));
+          """,
+                  """            for (int i = 0; i < KEYS.length; i++) {
+                  while (KEYS[i].consumeClick()) {
+                      if (i == 0) {
+                          // R is shared: route by the armor set actually worn.
+                          if (mc.player != null && AbyssalAbilityManager.fullSet(mc.player)) {
+                              PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));
+                          } else if (mc.player != null && Abilities.fullSet(mc.player)) {
+                              PacketDistributor.sendToServer(new UsePayload(0));
+                          }
+                      } else if (i != 2) {
+                          PacketDistributor.sendToServer(new UsePayload(i));
+                      }
+                  }
+              }
+              while (ABYSSAL_KEY.consumeClick())
+                  PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));
+          """,
+                  "R key armor-based ability routing"
+              )
           )
-          for old, new in fixes:
-              if source.count(old) != 1:
-                  raise SystemExit(f"Expected one key mapping anchor, found {source.count(old)}: {old}")
+          for old, new, label in replacements:
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected one {label} anchor, found {count}; refusing an unsafe edit.")
               source = source.replace(old, new, 1)
-          if 'key("slash", InputConstants.KEY_R)' in source or 'key("abyssal_echo", InputConstants.KEY_N)' in source:
-              raise SystemExit("Old conflicting Rift Echo key mapping remains.")
+          if 'key("slash", InputConstants.KEY_R)' not in source:
+              raise SystemExit("Normal slash is not bound to R.")
+          if "ABYSSAL_ECHO_KEY = KEYS[0]" not in source:
+              raise SystemExit("Rift Echo is not sharing the R key mapping.")
+          if "while (ABYSSAL_ECHO_KEY.consumeClick())" in source:
+              raise SystemExit("Separate Echo key handler remains and could double-fire.")
           path.write_text(source, encoding="utf-8")
-          print("Rift Echo is now on R; normal slash moved to U.")
+          print("R now routes normal slash or Rift Echo by the equipped armor set; no duplicate key mapping.")
+          PY
           PY
           python .github/scripts/riftlord_1_0_51_validation.py
       - name: Prepare project
@@ -232,7 +274,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.59/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.60/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -313,7 +355,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.59
+          Версия мода: 1.0.60
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
