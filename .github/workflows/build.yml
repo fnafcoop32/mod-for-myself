@@ -183,6 +183,8 @@ jobs:
           ROOT="dist/riftlord-full-project"
           mkdir -p "$ROOT/mdk"
           cp -a mdk/gradlew mdk/gradlew.bat mdk/gradle mdk/build.gradle mdk/settings.gradle mdk/gradle.properties mdk/src "$ROOT/mdk/"
+          mkdir -p "$ROOT/releases"
+          cp -a mdk/build/libs/*.jar "$ROOT/releases/"
           mkdir -p "$ROOT/.github"
           cp -a .github/scripts .github/workflows "$ROOT/.github/"
           cp -a riftlord_src.zip riftlord_source_updated.zip UPGRADE_NOTES_RU.md "$ROOT/"
