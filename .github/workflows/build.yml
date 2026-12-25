@@ -298,7 +298,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.72/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.73/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -353,24 +353,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/rift-herald
-          PATCH_B64=/tmp/rift-herald/patch.gz.b64
           PATCH=/tmp/rift-herald/rift-herald.patch
-          : > "$PATCH_B64"
-          BASE="https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/text-patch-v2"
-          for part in 00 01 02 03 04 05 06 07 08 09; do
-            curl -fsSL "$BASE/part_${part}.b64" >> "$PATCH_B64"
-          done
-          test "$(wc -c < "$PATCH_B64")" -eq 19064
-          base64 -d "$PATCH_B64" | gzip -dc > "$PATCH"
+          test -s .github/scripts/herald/patch.gz.b64
+          test "$(wc -c < .github/scripts/herald/patch.gz.b64)" -eq 19064
+          base64 -d .github/scripts/herald/patch.gz.b64 | gzip -dc > "$PATCH"
           cd mdk
           git init -q
           git apply --check "$PATCH"
           git apply "$PATCH"
           cd ..
-          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/add_extra_move.py" -o /tmp/rift-herald/add_extra_move.py
-          python /tmp/rift-herald/add_extra_move.py "mdk/src/main/java/com/example/riftlord/herald"
-          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/generate_herald_assets.py" -o /tmp/rift-herald/generate_herald_assets.py
-          python /tmp/rift-herald/generate_herald_assets.py
+          python .github/scripts/herald/add_extra_move.py "mdk/src/main/java/com/example/riftlord/herald"
+          python .github/scripts/herald/generate_herald_assets.py
           test -f mdk/src/main/java/com/example/riftlord/herald/RiftHerald.java
           test -f mdk/src/main/java/com/example/riftlord/herald/HeraldArrival.java
           test -f mdk/src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java
@@ -393,6 +386,108 @@ jobs:
           pathlib.Path(".github/scripts/apply_remaining_riftlord_fixes.py").write_bytes(source)
           PY
           python .github/scripts/apply_remaining_riftlord_fixes.py
+      - name: Apply Claude weapon and wolf-jump repair
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s fix_weapons_and_wolf_jump.py
+          python fix_weapons_and_wolf_jump.py mdk/src/main
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root = Path("mdk/src/main")
+          wolf = root / "java/com/example/riftlord/RiftWolf.java"
+          source = wolf.read_text(encoding="utf-8")
+          old_handler = """    static void handleJumpRequest(Player rider, int kind) {
+                  if (rider == null || !(rider.getVehicle() instanceof RiftWolf wolf)
+                          || !(wolf.level() instanceof ServerLevel server) || wolf.isRecalling()
+                          || wolf.getControllingPassenger() != rider || !wolf.isOwnedBy(rider)
+                          || wolf.tickCount - wolf.lastJumpEffectTick < 4) return;
+                  wolf.lastJumpEffectTick = wolf.tickCount;
+                  if (kind == 1) {
+                      server.playSound(null, wolf.blockPosition(), SoundEvents.WOLF_STEP,
+                              SoundSource.NEUTRAL, 0.9F, 0.72F);
+                  } else if (kind == 2) {
+                      wolf.entityData.set(RUNE_JUMP_TICKS, 18);
+                      RiftWolfSummoning.spawnJumpRune(server, wolf.position(), wolf.getYRot());
+                      server.playSound(null, wolf.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
+                              SoundSource.NEUTRAL, 0.88F, 1.55F);
+                  }
+              }"""
+          new_handler = """    static void handleJumpRequest(Player rider, int kind) {
+                  if (rider == null || !(rider.getVehicle() instanceof RiftWolf wolf)
+                          || !(wolf.level() instanceof ServerLevel server) || wolf.isRecalling()
+                          || wolf.getControllingPassenger() != rider || !wolf.isOwnedBy(rider)
+                          || wolf.tickCount == wolf.lastJumpEffectTick) return;
+                  boolean grounded = wolf.onGround()
+                          || !wolf.level().noCollision(wolf, wolf.getBoundingBox().move(0.0, -0.2, 0.0));
+                  double vertical = wolf.getDeltaMovement().y;
+                  if (kind == 1 && wolf.jumpsUsed == 0 && grounded && vertical < 0.18) {
+                      wolf.jumpsUsed = 1;
+                      wolf.applyServerRiderImpulse(0.88, 0.10);
+                      server.playSound(null, wolf.blockPosition(), SoundEvents.WOLF_STEP,
+                              SoundSource.NEUTRAL, 0.9F, 0.72F);
+                  } else if (kind == 2 && wolf.jumpsUsed == 1 && !grounded && vertical > -0.62) {
+                      wolf.jumpsUsed = 2;
+                      wolf.applyServerRiderImpulse(1.05, 0.18);
+                      wolf.entityData.set(RUNE_JUMP_TICKS, 18);
+                      RiftWolfSummoning.spawnJumpRune(server, wolf.position(), wolf.getYRot());
+                      server.playSound(null, wolf.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
+                              SoundSource.NEUTRAL, 0.88F, 1.55F);
+                  }
+                  wolf.lastJumpEffectTick = wolf.tickCount;
+              }"""
+          if source.count(old_handler) != 1:
+              raise SystemExit("Claude jump handler anchor missing; refusing to overwrite the class.")
+          helper = """    private void applyServerRiderImpulse(double vertical, double forwardBoost) {
+                  Vec3 velocity = getDeltaMovement();
+                  Vec3 forward = horizontalForward();
+                  setOnGround(false);
+                  setDeltaMovement(velocity.x + forward.x * forwardBoost, vertical,
+                          velocity.z + forward.z * forwardBoost);
+                  hasImpulse = true;
+                  hurtMarked = true;
+                  jumpResetDelay = 5;
+              }
+
+          """
+          marker = "    static void handleJumpRequest(Player rider, int kind) {"
+          source = source.replace(marker, helper + marker, 1)
+          source = source.replace(old_handler, new_handler, 1)
+          wolf.write_text(source, encoding="utf-8")
+
+          lord = root / "java/com/example/riftlord/RiftLord.java"
+          source = lord.read_text(encoding="utf-8")
+          old_size = ".sized(1.72F, 2.82F).clientTrackingRange(12).build(\"riftlord:rift_wolf\")"
+          new_size = ".sized(0.80F, 1.35F).clientTrackingRange(12).build(\"riftlord:rift_wolf\")"
+          if source.count(old_size) != 1:
+              raise SystemExit("Rift Wolf dimensions anchor missing; refusing an unsafe edit.")
+          source = source.replace(old_size, new_size, 1)
+          if ".add(Attributes.SCALE, 2.0)" not in (root / "java/com/example/riftlord/RiftWolf.java").read_text(encoding="utf-8"):
+              raise SystemExit("Rift Wolf visual scale was unexpectedly changed.")
+          lord.write_text(source, encoding="utf-8")
+
+          wolf = root / "java/com/example/riftlord/RiftWolf.java"
+          source = wolf.read_text(encoding="utf-8")
+          old_seat = "return new Vec3(0.0, 1.53 * scaleFactor, 0.08);"
+          new_seat = "return new Vec3(0.0, 1.35 * scaleFactor, 0.08);"
+          if source.count(old_seat) != 1:
+              raise SystemExit("Rift Wolf passenger attachment anchor missing.")
+          source = source.replace(old_seat, new_seat, 1)
+          wolf.write_text(source, encoding="utf-8")
+
+          assets = root / "resources/assets/riftlord"
+          from PIL import Image
+          for item in ("rift_staff", "rift_kunai", "rift_scythe"):
+              model_path = assets / "models/item" / f"{item}.json"
+              model = json.loads(model_path.read_text(encoding="utf-8"))
+              if model.get("parent") is not None or len(model.get("elements", [])) < 8:
+                  raise SystemExit(f"{item}: expected a standalone 3D model with geometry")
+              with Image.open(assets / "textures/item" / f"{item}.png") as texture:
+                  if texture.size != (64, 64):
+                      raise SystemExit(f"{item}: unexpected texture size {texture.size}")
+          print("Claude weapon assets, server-authoritative wolf jumps and scaled hitbox verified.")
+          PY
       - name: Build
         shell: bash
         run: |
@@ -424,7 +519,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.72
+          Версия мода: 1.0.73
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
