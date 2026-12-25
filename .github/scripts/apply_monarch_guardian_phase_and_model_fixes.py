@@ -158,5 +158,5 @@ assert "if (inside(e.getEntity()) && !e.getSource().is(DamageTypeTags.BYPASSES_I
 assert "if (s.guardianBounded) confineGuardian(p, s);" in phase
 assert "else p.causeFoodExhaustion(0.003F);" in phase
 assert "AbyssalAbilityManager.fullSet(p)" in abilities
-assert "if (right != null) right.xRot = -step * 0.6f;" in model
+assert "if (right != null) {" in model and "right.xRot = -step * 0.6f;" in model
 print("Applied Monarch hunger drain, bounded Guardian phase, weaker Guardian buffs, and null-safe Rift Mob animation.")
