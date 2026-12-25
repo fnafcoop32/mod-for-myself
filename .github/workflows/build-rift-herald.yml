@@ -1,0 +1,74 @@
+name: build-rift-herald
+on:
+  push:
+    branches: [integrate-rift-herald]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Download prepared Rift Lord project with Herald sources
+        uses: actions/download-artifact@v4
+        with:
+          name: riftlord-full-project
+          repository: ${{ github.repository }}
+          run-id: 51663444280
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+      - name: Extract and validate imported project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f artifact/riftlord-full-project.zip
+          mkdir -p workspace
+          unzip -q artifact/riftlord-full-project.zip -d workspace
+          ROOT="workspace/riftlord-full-project/mdk"
+          test -f "$ROOT/gradlew"
+          test -f "$ROOT/src/main/java/com/example/riftlord/herald/RiftHerald.java"
+          test -f "$ROOT/src/main/java/com/example/riftlord/herald/HeraldMove.java"
+          test -f "$ROOT/src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java"
+          test -f "$ROOT/src/main/resources/assets/riftlord/textures/entity/herald/armor.png"
+          test -f "$ROOT/src/main/resources/assets/riftlord/sounds/herald/arrival.ogg"
+          echo "Herald sources and assets are present in the imported MDK."
+      - name: Set Rift Lord version
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="workspace/riftlord-full-project/mdk"
+          sed -i 's/^mod_version=.*/mod_version=1.0.67/' "$ROOT/gradle.properties"
+      - name: Build Rift Lord with Herald
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd workspace/riftlord-full-project/mdk
+          chmod +x gradlew
+          ./gradlew clean build --no-daemon
+          mkdir -p "${GITHUB_WORKSPACE}/out"
+          cp build/libs/*.jar "${GITHUB_WORKSPACE}/out/"
+      - name: Verify boss classes and resources are inside the JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR="$(find out -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' | head -n 1)"
+          test -n "$JAR"
+          jar tf "$JAR" | grep -Fq 'com/example/riftlord/herald/RiftHerald.class'
+          jar tf "$JAR" | grep -Fq 'com/example/riftlord/herald/HeraldArrival.class'
+          jar tf "$JAR" | grep -Fq 'com/example/riftlord/herald/client/HeraldRenderer.class'
+          jar tf "$JAR" | grep -Fq 'assets/riftlord/textures/entity/herald/armor.png'
+          jar tf "$JAR" | grep -Fq 'assets/riftlord/textures/entity/herald/emissive.png'
+          jar tf "$JAR" | grep -Fq 'assets/riftlord/sounds/herald/arrival.ogg'
+          jar tf "$JAR" | grep -Fq 'data/riftlord/loot_table/entities/rift_herald.json'
+          echo "Verified Rift Herald classes, textures, sounds and loot table in $JAR"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riftlord-jar-rift-herald
+          path: out/*.jar
+          if-no-files-found: error
