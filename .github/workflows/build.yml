@@ -506,12 +506,6 @@ jobs:
           mkdir -p .build/citadel-audit
           javac -d .build/citadel-audit mdk/src/main/java/com/example/riftlord/worldgen/CitadelArchitecture.java .github/scripts/CitadelStructuralCheck.java
           java -cp .build/citadel-audit CitadelStructuralCheck
-      - name: Export patched sources for a one-time regression audit
-        uses: actions/upload-artifact@v4
-        with:
-          name: riftlord-patched-sources
-          path: mdk/src/main
-          retention-days: 1
       - name: Build
         shell: bash
         run: |
