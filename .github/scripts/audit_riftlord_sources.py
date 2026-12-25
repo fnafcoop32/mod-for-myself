@@ -51,6 +51,8 @@ priority_names = (
     "RiftMonster.java", "RiftStalker.java", "RiftMage.java", "RiftWolf.java",
     "RiftMobClientModels.java", "AbyssalArmorLayer.java",
     "RiftMonsterModel.java", "RiftStalkerModel.java", "RiftMageModel.java",
+    "Devourer.java", "Fx.java", "DomainRender.java", "WolfGravestoneItem.java",
+    "AbyssalAbilityManager.java", "Abilities.java", "RiftLord.java", "Client.java",
     "RiftBoss.java", "RiftWarden.java",
     "CitadelArchitecture.java", "GrandCitadelPiece.java",
     "RiftCitadelStructure.java", "RiftCitadelPiece.java", "RiftWorldgen.java",
