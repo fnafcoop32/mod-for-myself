@@ -1,8 +1,0 @@
-{
-  "type": "minecraft:blasting",
-  "category": "misc",
-  "cookingtime": 120,
-  "experience": 1.0,
-  "ingredient": { "item": "minecraft:netherite_ingot" },
-  "result": { "id": "riftlord:refined_netherite" }
-}

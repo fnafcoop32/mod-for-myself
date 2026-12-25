@@ -1,5 +1,0 @@
-{
-  "multipart": [
-    { "apply": { "model": "riftlord:block/rift_portal" } }
-  ]
-}

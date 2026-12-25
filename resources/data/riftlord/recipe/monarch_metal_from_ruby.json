@@ -1,9 +1,0 @@
-{
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    { "item": "riftlord:refined_netherite" },
-    { "item": "riftlord:ruby" }
-  ],
-  "result": { "id": "riftlord:monarch_metal", "count": 1 }
-}

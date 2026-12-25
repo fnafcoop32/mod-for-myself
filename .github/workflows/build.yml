@@ -298,7 +298,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.73/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.74/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -488,6 +488,9 @@ jobs:
                       raise SystemExit(f"{item}: unexpected texture size {texture.size}")
           print("Claude weapon assets, server-authoritative wolf jumps and scaled hitbox verified.")
           PY
+      - name: Apply phase tuning, Guardian phase boundary and crash-safe mob animation
+        shell: bash
+        run: python .github/scripts/apply_monarch_guardian_phase_and_model_fixes.py mdk/src/main
       - name: Build
         shell: bash
         run: |
@@ -515,11 +518,11 @@ jobs:
           cp -a mdk/build/libs/*.jar "$ROOT/releases/"
           mkdir -p "$ROOT/.github"
           cp -a .github/scripts .github/workflows "$ROOT/.github/"
-          cp -a riftlord_src.zip riftlord_source_updated.zip UPGRADE_NOTES_RU.md "$ROOT/"
+          cp -a riftlord_src.zip "$ROOT/"
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.73
+          Версия мода: 1.0.74
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
@@ -539,7 +542,7 @@ jobs:
           - `mdk/src/main/resources` — текстуры, модели, рецепты, локализации и данные.
           - `.github/scripts` — генераторы и патчи сборки.
           - `.github/workflows` — workflow автоматической сборки.
-          - `riftlord_src.zip`, `riftlord_source_updated.zip` — исходные архивы, используемые для подготовки.
+          - `riftlord_src.zip` — исходный снимок, из которого формируются исходники мода перед патчами.
 
           ## Мировое заражение пространства
 
@@ -547,7 +550,7 @@ jobs:
           - Нелезвийные способности повышают значение на 1. Обычный, двойной, пространственный и цепной слэши, а также воздушный слэш косы не повышают его.
           - Закрытие обычного разлома снимает 2 очка. Закрытие Алой территории и барьера Изнанки, а также выход из Фазы ничего не списывают.
           - Индикатор над инвентарём удалён. При росте заражения багровые пространственные искажения появляются в окружающей местности.
-          - Усиленного режима и боевых баффов нет.
+          - Пассивные бонусы отличаются по комплектам: у Алого Монарха они сильнее, у Бездны — слабее.
 
           ## Меч Изнанки
 
