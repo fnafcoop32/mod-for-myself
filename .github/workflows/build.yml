@@ -289,6 +289,8 @@ jobs:
           python .github/scripts/riftlord_1_0_51_validation.py
           python .github/scripts/fix_riftlord_combat_collapse_and_assets.py
           python .github/scripts/finalize_riftlord_fixes.py
+          # Rebuild weapon meshes and keep their full-resolution 128x128 atlases after the finalizer.
+          python .github/scripts/rebuild_weapon_assets_from_scratch.py
           python .github/scripts/import_scarlet_monarch.py
           python .github/scripts/add_riftlord_diagnostics.py
       - name: Prepare project
@@ -296,7 +298,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.71/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.72/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -380,6 +382,17 @@ jobs:
           grep -q 'heraldPending' mdk/src/main/java/com/example/riftlord/SpatialInstability.java
           grep -q 'ECHO(82,196,8,24,42,60)' mdk/src/main/java/com/example/riftlord/herald/HeraldMove.java
           echo "Rift Herald classes, global instability spawn, textures, sounds and combat extension integrated."
+      - name: Apply final gameplay and compatibility repairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64, gzip, pathlib
+          encoded = pathlib.Path(".github/scripts/apply_remaining_riftlord_fixes.py.gz.b64").read_text(encoding="ascii").strip()
+          source = gzip.decompress(base64.b64decode(encoded, validate=True))
+          pathlib.Path(".github/scripts/apply_remaining_riftlord_fixes.py").write_bytes(source)
+          PY
+          python .github/scripts/apply_remaining_riftlord_fixes.py
       - name: Build
         shell: bash
         run: |
@@ -411,7 +424,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.71
+          Версия мода: 1.0.72
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
