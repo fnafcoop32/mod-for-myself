@@ -122,10 +122,13 @@ new_reset = """        if (jumpResetDelay > 0) jumpResetDelay--;
         if (queuedJumpVelocity > 0.0) {
             Vec3 velocity = getDeltaMovement();
             Vec3 direction = horizontalForward();
+            // Clear grounded collision state before the next vanilla movement step.
+            setOnGround(false);
             setDeltaMovement(velocity.x + direction.x * queuedForwardBoost,
                     queuedJumpVelocity,
                     velocity.z + direction.z * queuedForwardBoost);
             hasImpulse = true;
+            hurtMarked = true;
             queuedJumpVelocity = 0.0;
             queuedForwardBoost = 0.0;
             jumpResetDelay = 6;
@@ -635,11 +638,14 @@ for name, materials in schemes.items():
     for x in (31, 63, 95, 127):
         draw.line((x, 0, x, 127), fill=(3, 2, 7, 255), width=1)
     TEXTURES.mkdir(parents=True, exist_ok=True)
-    atlas.save(TEXTURES / f"{name}.png")
+    # Native handheld JSON models use a compact 32x32 atlas. Nearest-neighbour
+    # scaling preserves the original pixel edges and avoids OBJ/MTL loaders.
+    small_atlas = atlas.resize((32, 32), Image.Resampling.NEAREST)
+    small_atlas.save(TEXTURES / f"{name}.png")
     with Image.open(TEXTURES / f"{name}.png") as check:
-        if check.size != (128, 128) or check.mode != "RGBA":
+        if check.size != (32, 32) or check.mode != "RGBA":
             raise SystemExit(f"{name}: atlas size/mode validation failed")
-        if len(set(check.getdata())) < 90:
+        if len(set(check.getdata())) < 50:
             raise SystemExit(f"{name}: atlas is still visually under-detailed")
 
 # Verify the active native 3D item definitions and every face's UV binding.
@@ -652,9 +658,21 @@ for name in ("rift_staff", "rift_kunai", "rift_scythe"):
         raise SystemExit(f"{name}: native 3D item mesh is missing.")
     if item.get("model", {}).get("model") != f"riftlord:item/{name}":
         raise SystemExit(f"{name}: item definition does not point to the 3D model.")
+    if "loader" in model or model.get("parent") != "minecraft:item/handheld":
+        raise SystemExit(f"{name}: OBJ/third-party loader is not allowed in the final native model.")
+    for extension in (".obj", ".mtl"):
+        if (MODELS / f"{name}{extension}").exists():
+            raise SystemExit(f"{name}: stale {extension} asset remains beside the native model.")
+    texture_path = TEXTURES / f"{name}.png"
+    with Image.open(texture_path) as texture:
+        if texture.size != (32, 32) or texture.mode != "RGBA":
+            raise SystemExit(f"{name}: final handheld texture must be 32x32 RGBA.")
     for element in model["elements"]:
         for face in element.get("faces", {}).values():
             uv = face.get("uv", [])
             if face.get("texture") != "#layer0" or len(uv) != 4 or min(uv) < 0 or max(uv) > 16:
                 raise SystemExit(f"{name}: invalid UV/texture binding.")
-print("Final Rift Lord repairs applied: robust wolf double-jump, 2x scale, three Echo copies, +20s duration, cinematic Collapse debris, spaced/chunk-clipped Citadel, and rebuilt weapon atlases.")
+wolf_check = (JAVA / "RiftWolf.java").read_text(encoding="utf-8")
+if "setOnGround(false);" not in wolf_check or "hurtMarked = true;" not in wolf_check:
+    raise SystemExit("Rift Wolf jump impulse is not clearing ground state and syncing velocity.")
+print("Final Rift Lord repairs applied: ground-state-safe wolf double-jump, 32x32 native handheld weapon atlases, Echo, Collapse and Citadel checks.")
