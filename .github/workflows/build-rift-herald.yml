@@ -2,6 +2,8 @@ name: build-rift-herald
 on:
   push:
     branches: [integrate-rift-herald]
+    paths:
+      - 'Rift-Herald-integration.zip'
   workflow_dispatch:
 permissions:
   actions: read
@@ -15,7 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Download prepared Rift Lord project with Herald sources
+      - name: Download prepared Rift Lord baseline
         uses: actions/download-artifact@v4
         with:
           name: riftlord-full-project
@@ -23,21 +25,30 @@ jobs:
           run-id: 51663444280
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact
-      - name: Extract and validate imported project
+      - name: Apply optional Rift Herald package
         shell: bash
         run: |
           set -euo pipefail
           test -f artifact/riftlord-full-project.zip
-          mkdir -p workspace
+          test -f Rift-Herald-integration.zip
+          mkdir -p workspace herald-package
           unzip -q artifact/riftlord-full-project.zip -d workspace
+          unzip -q Rift-Herald-integration.zip -d herald-package
+          PATCH="${GITHUB_WORKSPACE}/herald-package/rift-herald.patch"
+          test -s "$PATCH"
           ROOT="workspace/riftlord-full-project/mdk"
           test -f "$ROOT/gradlew"
-          test -f "$ROOT/src/main/java/com/example/riftlord/herald/RiftHerald.java"
-          test -f "$ROOT/src/main/java/com/example/riftlord/herald/HeraldMove.java"
-          test -f "$ROOT/src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java"
-          test -f "$ROOT/src/main/resources/assets/riftlord/textures/entity/herald/armor.png"
-          test -f "$ROOT/src/main/resources/assets/riftlord/sounds/herald/arrival.ogg"
-          echo "Herald sources and assets are present in the imported MDK."
+          cd "$ROOT"
+          git init -q
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          test -f src/main/java/com/example/riftlord/herald/RiftHerald.java
+          test -f src/main/java/com/example/riftlord/herald/HeraldMove.java
+          test -f src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java
+          test -f src/main/resources/assets/riftlord/textures/entity/herald/armor.png
+          test -f src/main/resources/assets/riftlord/sounds/herald/arrival.ogg
+          grep -q 'heraldSpawned' src/main/java/com/example/riftlord/SpatialInstability.java
+          echo "Rift Herald patch applied and key classes/resources verified."
       - name: Set Rift Lord version
         shell: bash
         run: |
