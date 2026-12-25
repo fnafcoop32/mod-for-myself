@@ -8,14 +8,14 @@ from PIL import Image
 ROOT = Path(".")
 JAVA = ROOT / "src/main/java/com/example/riftlord"
 RES = ROOT / "src/main/resources/assets/riftlord"
-MODEL_INPUT = ROOT / "scarlet_monarch (1).bbmodel"
-TEXTURE_INPUT = ROOT / "scarlet_monarch_texture (2).png"
+MODEL_INPUT = ROOT / ".github/scripts/assets/scarlet_monarch.bbmodel"
+TEXTURE_INPUT = ROOT / ".github/scripts/assets/scarlet_monarch_texture.png"
 GEOMETRY_OUT = RES / "models/armor/blood_monarch_geometry.json"
 TEXTURE_OUT = RES / "textures/models/armor/blood_monarch_geometry.png"
 JAVA_OUT = JAVA / "BloodMonarchArmorLayer.java"
 
 if not MODEL_INPUT.is_file() or not TEXTURE_INPUT.is_file():
-    raise SystemExit("Uploaded Scarlet Monarch .bbmodel and texture PNG must exist at repository root.")
+    raise SystemExit("Scarlet Monarch working assets are missing from .github/scripts/assets/.")
 
 model = json.loads(MODEL_INPUT.read_text(encoding="utf-8"))
 resolution = model.get("resolution", {})
