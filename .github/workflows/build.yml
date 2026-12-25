@@ -345,38 +345,26 @@ jobs:
               source = source.replace(dep_anchor, dep_replacement, 1)
           p.write_text(source, encoding="utf-8")
           PY
-      - name: Apply Herald integration and rendering batch fix
+      - name: Stabilize client effect render batches
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import base64, gzip, pathlib, subprocess
-          parts = sorted(pathlib.Path(".github/rift-herald/patch-parts").glob("part_*.b64"))
-          if len(parts) != 6:
-              raise SystemExit(f"Expected 6 Rift Herald patch chunks, found {len(parts)}")
-          encoded = "".join(p.read_text(encoding="ascii").strip() for p in parts)
-          if len(encoded) != 258704:
-              raise SystemExit(f"Unexpected Rift Herald patch payload length: {len(encoded)}")
-          patch_bytes = gzip.decompress(base64.b64decode(encoded, validate=True))
-          patch = pathlib.Path(".github/rift-herald/rift-herald.patch").resolve()
-          patch.parent.mkdir(parents=True, exist_ok=True)
-          patch.write_bytes(patch_bytes)
-          subprocess.run(["git", "-C", "mdk", "apply", "--check", str(patch)], check=True)
-          subprocess.run(["git", "-C", "mdk", "apply", str(patch)], check=True)
-
-          fx = pathlib.Path("mdk/src/main/java/com/example/riftlord/Fx.java")
+          from pathlib import Path
+          fx = Path("src/main/java/com/example/riftlord/Fx.java")
           source = fx.read_text(encoding="utf-8")
           old = "    private static RenderType compatType() { return RenderType.entityTranslucentEmissive(WHITE); }"
           if source.count(old) != 1:
               raise SystemExit("Cannot locate unique compatibility RenderType factory in Fx.java")
-          source = source.replace(old, "    private static final RenderType COMPAT_TYPE = RenderType.entityTranslucentEmissive(WHITE);", 1)
+          source = source.replace(old,
+              "    private static final RenderType COMPAT_TYPE = RenderType.entityTranslucentEmissive(WHITE);", 1)
           if source.count("compatType()") != 3:
               raise SystemExit("Unexpected number of compatibility batch lookups in Fx.java")
           source = source.replace("compatType()", "COMPAT_TYPE")
-          if "compatType()" in source or "COMPAT_TYPE" not in source:
-              raise SystemExit("Rendering batch cache replacement failed")
+          if "compatType()" in source:
+              raise SystemExit("Compatibility RenderType cache replacement failed")
           fx.write_text(source, encoding="utf-8")
-          print("Rift Herald patch applied; compatibility RenderType is now one stable batch key.")
+          print("Client effect batches now share one stable RenderType instance.")
           PY
       - name: Build
         shell: bash
