@@ -2723,6 +2723,3533 @@ final class AbyssalArmorLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
     }
 }
 
+## Source: Devourer.java
+
+### java/com/example/riftlord/Devourer.java (6107 bytes)
+
+package com.example.riftlord;
+
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.*;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+/** «Пожиратель Граней», босс разлома. */
+final class Devourer extends RiftMonster {
+    private final ServerBossEvent bar = new ServerBossEvent(Component.translatable("entity.riftlord.devourer"),
+            BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.NOTCHED_10);
+    private int cooldown = 60, windup, attack;
+    private Vec3 aim = Vec3.ZERO;
+    private boolean secondPhase;
+
+    Devourer(EntityType<? extends Monster> type, Level level) {
+        super(type, level);
+        xpReward = 500;
+    }
+
+    static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.MAX_HEALTH, 600).add(Attributes.ARMOR, 10).add(Attributes.ATTACK_DAMAGE, 14)
+                .add(Attributes.MOVEMENT_SPEED, 0.26).add(Attributes.FOLLOW_RANGE, 48)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
+    }
+
+    @Override protected void registerGoals() {
+        goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.0, true));
+        goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 32f));
+        targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, Player.class, true));
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (!(level() instanceof ServerLevel level) || !isAlive()) return;
+        bar.setProgress(getHealth() / getMaxHealth());
+        if (!secondPhase && getHealth() < getMaxHealth() / 2) {
+            secondPhase = true;
+            RiftSounds.play(level, blockPosition(), RiftSounds.DEVOURER_ROAR, SoundSource.HOSTILE, 1.8F, 0.78F);
+            for (int side : new int[]{-3, 3}) {
+                var blade = RiftLord.FALLEN_BLADE.get().create(level);
+                if (blade == null) continue;
+                blade.moveTo(getX() + side, getY(), getZ(), getYRot(), 0);
+                level.addFreshEntity(blade);
+            }
+        }
+        LivingEntity target = getTarget();
+        if (emerging() || target == null || !target.isAlive()) {
+            windup = 0;
+            setWindup(false);
+            return;
+        }
+        if (windup == 0) {
+            if (--cooldown > 0) return;
+            // 0: удар вокруг себя, 1: луч, 2: дождь разломов (только вторая фаза)
+            attack = distanceToSqr(target) < 36 ? 0 : secondPhase && random.nextBoolean() ? 2 : 1;
+            aim = target.position();
+            windup = 30;
+            setWindup(true);
+            getNavigation().stop();
+            return;
+        }
+        if (windup % 3 == 0) {
+            if (attack == 0) dangerCircle(level, position(), 6);
+            else if (attack == 1) dangerLine(level, position(), aim);
+            else dangerCircle(level, aim, 3);
+        }
+        if (--windup > 0) return;
+        Vec3 from = position();
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(32),
+                e -> !(e instanceof RiftMonster) && e.isAlive())) {
+            boolean hit;
+            if (attack == 0) hit = e.distanceToSqr(this) <= 36;
+            else if (attack == 2) hit = e.position().distanceToSqr(aim) <= 9;
+            else {
+                Vec3 line = aim.subtract(from);
+                double t = Math.max(0, Math.min(1, e.position().subtract(from).dot(line) / Math.max(0.01, line.lengthSqr())));
+                hit = e.position().distanceToSqr(from.add(line.scale(t))) <= 2.5;
+            }
+            if (hit) e.hurt(damageSources().indirectMagic(this, this), attack == 0 ? 16f : 12f);
+        }
+        Vec3 boom = attack == 0 ? from : aim;
+        level.sendParticles(ParticleTypes.EXPLOSION, boom.x, boom.y + 0.5, boom.z, 10, 2, 0.3, 2, 0);
+        if (attack == 1) level.sendParticles(ParticleTypes.SONIC_BOOM, aim.x, aim.y + 1, aim.z, 1, 0, 0, 0, 0);
+        RiftSounds.play(level, boom, RiftSounds.DEVOURER_BLAST, SoundSource.HOSTILE, 1.28F, 0.82F);
+        setWindup(false);
+        cooldown = secondPhase ? 45 : 70;
+    }
+
+    @Override public void startSeenByPlayer(ServerPlayer player) { super.startSeenByPlayer(player); bar.addPlayer(player); }
+    @Override public void stopSeenByPlayer(ServerPlayer player) { super.stopSeenByPlayer(player); bar.removePlayer(player); }
+    @Override public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        secondPhase = tag.getBoolean("secondPhase");
+    }
+    @Override public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("secondPhase", secondPhase);
+    }
+    @Override protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
+        spawnAtLocation(new net.minecraft.world.item.ItemStack(RiftLord.MONARCH_METAL.get(), 4));
+        spawnAtLocation(new net.minecraft.world.item.ItemStack(RiftLord.BLOOD_HEART.get()));
+        if (random.nextFloat() < 0.05f) spawnAtLocation(RiftLord.RIFT_STAFF.get()); // очень редко: 5%
+    }
+}
+
+## Source: Fx.java
+
+### java/com/example/riftlord/Fx.java (3197 bytes)
+
+package com.example.riftlord;
+
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** Выбор способа отрисовки эффектов: обычный или совместимый с шейдерпаками. */
+final class Fx {
+    enum Mode { AUTO, COMPATIBLE, NORMAL }
+    static final ModConfigSpec SPEC;
+    private static final ModConfigSpec.EnumValue<Mode> MODE;
+    static {
+        var builder = new ModConfigSpec.Builder();
+        MODE = builder.comment("AUTO: совместимый режим, когда включён шейдерпак Iris")
+                .defineEnum("effects", Mode.AUTO);
+        SPEC = builder.build();
+    }
+
+    private static final ResourceLocation WHITE =
+            ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "textures/misc/white.png");
+
+    private static boolean compatible() {
+        if (MODE.get() != Mode.AUTO) return MODE.get() == Mode.COMPATIBLE;
+        try { // Iris не обязателен, поэтому через reflection
+            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
+            Object instance = api.getMethod("getInstance").invoke(null);
+            return (boolean) api.getMethod("isShaderPackInUse").invoke(instance);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
+    }
+
+    private static RenderType compatType() { return RenderType.entityTranslucentEmissive(WHITE); }
+
+    static VertexConsumer glow(MultiBufferSource buffers) {
+        return compatible() ? new Full(buffers.getBuffer(compatType())) : buffers.getBuffer(RenderType.lightning());
+    }
+
+    static VertexConsumer dark(MultiBufferSource buffers) {
+        return compatible() ? new Full(buffers.getBuffer(compatType())) : buffers.getBuffer(RenderType.debugQuads());
+    }
+
+    static void end(MultiBufferSource.BufferSource buffers) {
+        buffers.endBatch(compatType());
+        buffers.endBatch(RenderType.lightning());
+        buffers.endBatch(RenderType.debugQuads());
+    }
+
+    /** Дописывает поля вершины, которые нужны формату сущностей. */
+    private record Full(VertexConsumer out) implements VertexConsumer {
+        @Override public VertexConsumer addVertex(float x, float y, float z) { out.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) {
+            out.setColor(r, g, b, a).setUv(0.5f, 0.5f).setOverlay(OverlayTexture.NO_OVERLAY)
+                    .setLight(0xF000F0).setNormal(0, 1, 0);
+            return this;
+        }
+        @Override public VertexConsumer setUv(float u, float v) { return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
+    }
+}
+
+## Source: DomainRender.java
+
+### java/com/example/riftlord/DomainRender.java (7860 bytes)
+
+package com.example.riftlord;
+
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+
+/** Купол, трещины, красное солнце, ударная волна и частицы: всё рисуется на клиенте. */
+final class DomainRender {
+    private static final double R = CrimsonDimension.RADIUS;
+
+    static void draw(Matrix4f m, Vec3 c, float age) {
+        Minecraft mc = Minecraft.getInstance();
+        var buffers = mc.renderBuffers().bufferSource();
+        double rise = smooth((age - 48.0) / 62.0);
+        if (rise > 0) {
+            VertexConsumer dark = Fx.dark(buffers);
+            for (int i = 0; i < 40; i++)
+                for (int j = 0; j < 12; j++) {
+                    double a0 = i * Math.PI / 20, a1 = (i + 1) * Math.PI / 20;
+                    double b0 = j * Math.PI / 24 * rise, b1 = (j + 1) * Math.PI / 24 * rise;
+                    quad(dark, m, dome(c, a0, b0, R), dome(c, a1, b0, R), dome(c, a1, b1, R), dome(c, a0, b1, R),
+                            14, 2, 6, 238);
+                }
+            Fx.end(buffers);
+        }
+        VertexConsumer glow = Fx.glow(buffers);
+        int pulse = (int) (170 + 60 * Math.sin(age * 0.12));
+        // трещины на куполе
+        for (int s = 0; s < 10 && rise > 0; s++) {
+            Vec3 last = dome(c, s * Math.PI / 5, 0, R - 0.3);
+            for (int k = 1; k <= 14; k++) {
+                double b = k * Math.PI / 32 * rise;
+                Vec3 next = dome(c, s * Math.PI / 5 + Math.sin(k * 2.3 + s) * 0.09, b, R - 0.3);
+                line(glow, m, last, next, new Vec3(0, 0, 0.0).add(next.subtract(c).cross(next.subtract(last)).normalize()),
+                        0.22, 210, 8, 24, pulse);
+                last = next;
+            }
+        }
+        // светящиеся трещины на полу разбегаются от центра
+        double spread = Math.min(1, age / 110.0) * (R - 1);
+        for (int s = 0; s < 8; s++) {
+            Vec3 last = c.add(0, 0.04, 0);
+            for (double d = 3; d <= spread; d += 3) {
+                double a = s * Math.PI / 4 + Math.sin(d * 0.7 + s) * 0.07;
+                Vec3 next = c.add(Math.cos(a) * d, 0.04, Math.sin(a) * d);
+                Vec3 side = next.subtract(last).cross(new Vec3(0, 1, 0)).normalize();
+                line(glow, m, last, next, side, 0.14, 255, 20, 30, pulse);
+                last = next;
+            }
+        }
+        // ударная волна при запечатывании
+        float wave = (age - 104) / 16f;
+        if (wave >= 0 && wave < 1) ring(glow, m, c.add(0, 0.6, 0), R * wave, 2.5, (int) (255 * (1 - wave)));
+        // красное солнце в зените
+        if (rise >= 1) {
+            Vec3 top = c.add(0, R - 4, 0);
+            for (int i = 0; i < 32; i++) {
+                double a0 = i * Math.PI / 16, a1 = (i + 1) * Math.PI / 16;
+                Vec3 p0 = top.add(Math.cos(a0) * 7, 0, Math.sin(a0) * 7);
+                Vec3 p1 = top.add(Math.cos(a1) * 7, 0, Math.sin(a1) * 7);
+                quad(glow, m, top, p0, p1, top, 230, 25, 25, 200);
+            }
+            ring(glow, m, top, 8 + Math.sin(age * 0.08), 0.6, 160);
+        }
+        // вращающиеся кольца рун на полу
+        if (age > 60) {
+            for (int k = 0; k < 3; k++) {
+                double radius = 8 + k * 14, turn = age * 0.006 * (k % 2 == 0 ? 1 : -1);
+                ring(glow, m, c.add(0, 0.05 + k * 0.005, 0), radius, 0.18, 150);
+                ring(glow, m, c.add(0, 0.05 + k * 0.005, 0), radius + 1.2, 0.08, 120);
+                for (int i = 0; i < 12 + k * 8; i++) {
+                    double a = turn + i * Math.PI * 2 / (12 + k * 8);
+                    Vec3 in = c.add(Math.cos(a) * radius, 0.06, Math.sin(a) * radius);
+                    Vec3 out = c.add(Math.cos(a + 0.05) * (radius + 1.2), 0.06, Math.sin(a + 0.05) * (radius + 1.2));
+                    line(glow, m, in, out, out.subtract(in).cross(new Vec3(0, 1, 0)).normalize(), 0.09, 255, 40, 60, 170);
+                }
+            }
+        }
+        Fx.end(buffers);
+        if (rise >= 1) shards(buffers, m, c, age);
+    }
+
+    /** Огромные чёрные обломки, медленно парящие по периметру. */
+    private static void shards(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers,
+                               Matrix4f m, Vec3 c, float age) {
+        VertexConsumer dark = Fx.dark(buffers);
+        for (int i = 0; i < 14; i++) {
+            double a = i * Math.PI / 7 + age * 0.0015;
+            Vec3 p = c.add(Math.cos(a) * (R - 9), 9 + (i * 7) % 16 + Math.sin(age * 0.03 + i), Math.sin(a) * (R - 9));
+            Vec3 up = new Vec3(Math.sin(i) * 1.2, 4 + i % 3, Math.cos(i) * 1.2);
+            Vec3 side = new Vec3(-Math.sin(a), 0, Math.cos(a)).scale(1.1);
+            quad(dark, m, p.add(up), p.add(side), p.subtract(up), p.subtract(side), 8, 4, 10, 255);
+        }
+        Fx.end(buffers);
+        VertexConsumer glow = Fx.glow(buffers);
+        for (int i = 0; i < 14; i++) {
+            double a = i * Math.PI / 7 + age * 0.0015;
+            Vec3 p = c.add(Math.cos(a) * (R - 9.2), 9 + (i * 7) % 16 + Math.sin(age * 0.03 + i), Math.sin(a) * (R - 9.2));
+            Vec3 up = new Vec3(Math.sin(i) * 1.2, 4 + i % 3, Math.cos(i) * 1.2);
+            line(glow, m, p.add(up), p.subtract(up), new Vec3(-Math.sin(a), 0, Math.cos(a)), 0.09, 255, 30, 55, 210);
+        }
+        Fx.end(buffers);
+    }
+
+    static void particles(Vec3 c) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null || mc.player.position().distanceToSqr(c) > R * R) return;
+        var random = mc.level.random;
+        for (int i = 0; i < 6; i++) {
+            double x = mc.player.getX() + (random.nextDouble() - 0.5) * 24;
+            double z = mc.player.getZ() + (random.nextDouble() - 0.5) * 24;
+            mc.level.addParticle(ParticleTypes.ASH, x, c.y + 2 + random.nextDouble() * 10, z, 0, -0.04, 0);
+            if (i % 2 == 0)
+                mc.level.addParticle(CrimsonDimension.scarletDust(0.8f), x, c.y + 0.2, z, 0, 0.08, 0);
+        }
+    }
+
+    private static double smooth(double value) {
+        double x = Math.max(0.0, Math.min(1.0, value));
+        return x * x * (3.0 - 2.0 * x);
+    }
+
+    private static Vec3 dome(Vec3 c, double a, double b, double r) {
+        return c.add(Math.cos(b) * Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * Math.sin(a) * r);
+    }
+
+    static void ring(VertexConsumer vc, Matrix4f m, Vec3 c, double r, double width, int alpha) {
+        for (int i = 0; i < 64; i++) {
+            double a0 = i * Math.PI / 32, a1 = (i + 1) * Math.PI / 32;
+            quad(vc, m, c.add(Math.cos(a0) * r, 0, Math.sin(a0) * r), c.add(Math.cos(a1) * r, 0, Math.sin(a1) * r),
+                    c.add(Math.cos(a1) * (r + width), 0, Math.sin(a1) * (r + width)),
+                    c.add(Math.cos(a0) * (r + width), 0, Math.sin(a0) * (r + width)), 255, 30, 40, alpha);
+        }
+    }
+
+    static void line(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 side, double w,
+                     int r, int g, int bl, int alpha) {
+        Vec3 o = side.scale(w);
+        quad(vc, m, a.subtract(o), a.add(o), b.add(o), b.subtract(o), r, g, bl, alpha);
+    }
+
+    /** Квад с обеих сторон. */
+    static void quad(VertexConsumer vc, Matrix4f m, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
+                     int r, int g, int bl, int alpha) {
+        for (Vec3 v : new Vec3[]{a, b, c, d, d, c, b, a})
+            vc.addVertex(m, (float) v.x, (float) v.y, (float) v.z).setColor(r, g, bl, alpha);
+    }
+}
+
+## Source: WolfGravestoneItem.java
+
+### java/com/example/riftlord/WolfGravestoneItem.java (392 bytes)
+
+package com.example.riftlord;
+
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+
+final class WolfGravestoneItem extends SwordItem {
+    WolfGravestoneItem(Item.Properties properties) {
+        super(Tiers.NETHERITE, properties.attributes(
+                SwordItem.createAttributes(Tiers.NETHERITE, 4, -2.55F)));
+    }
+}
+
+## Source: AbyssalAbilityManager.java
+
+### java/com/example/riftlord/AbyssalAbilityManager.java (32680 bytes)
+
+package com.example.riftlord;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+final class AbyssalAbilityManager {
+    private static final int PORTAL_COUNT = 8;
+    private static final int MAX_DURATION = 600; // 30 seconds in the Reverse.
+    private static final int COOLDOWN = 900;     // 45 seconds after the effect ends.
+    private static final double PORTAL_RING = 5.25;
+    private static final double BARRIER_RADIUS = 7.0;
+    private static final int FLIGHT_TICKS = 8;
+    private static final float BLADE_DAMAGE = 5.0F; // One portal click = one balanced blade strike.
+
+    private static final Map<UUID, State> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Long> READY_AT = new HashMap<>();
+
+    private static final int ECHO_COUNT = 6;
+    private static final int ECHO_DELAY_TICKS = 5;
+    private static final int ECHO_FOLLOW_SPACING_TICKS = 5;
+    private static final int ECHO_TRAIL_LENGTH = ECHO_DELAY_TICKS + (ECHO_COUNT - 1) * ECHO_FOLLOW_SPACING_TICKS;
+    private static final int ECHO_STRIKE_INTERVAL_TICKS = 6;
+    private static final int ECHO_ATTACK_TICKS = 5;
+    private static final int ECHO_BASE_DURATION = 1000; // 50 seconds (+20 seconds).
+    private static final int ECHO_CORE_DURATION = 1080; // 54 seconds (+20 seconds).
+    private static final int ECHO_BASE_COOLDOWN = 700;
+    private static final int ECHO_CORE_COOLDOWN = 900;
+    private static final Map<UUID, EchoState> ECHOES = new HashMap<>();
+    private static final Map<UUID, Long> ECHO_READY_AT = new HashMap<>();
+    private static final Set<UUID> ECHO_REPLAYING = new HashSet<>();
+
+    private record EchoPose(Vec3 position, float yaw, float pitch) {}
+    private record EchoStrike(int targetId, UUID targetUuid, float damage, long dueTick, int echoIndex) {}
+
+    private static final class EchoState {
+        final ServerPlayer owner;
+        final ServerLevel level;
+        final List<RiftEchoEntity> echoes;
+        final long endTick;
+        final int maxStrikes;
+        final float damageScale;
+        final float damageCap;
+        final boolean coreEmpowered;
+        final Deque<EchoPose> trail = new ArrayDeque<>();
+        final List<EchoStrike> strikes = new ArrayList<>();
+        final long[] attackUntil;
+        final Vec3[] attackStart;
+        final Vec3[] attackEnd;
+        int recorded;
+
+        EchoState(ServerPlayer owner, ServerLevel level, List<RiftEchoEntity> echoes,
+                  long endTick, boolean coreEmpowered) {
+            this.owner = owner;
+            this.level = level;
+            this.echoes = List.copyOf(echoes);
+            this.endTick = endTick;
+            this.coreEmpowered = coreEmpowered;
+            this.maxStrikes = coreEmpowered ? 10 : 6;
+            this.damageScale = coreEmpowered ? 0.60F : 0.40F;
+            this.damageCap = coreEmpowered ? 12.0F : 8.0F;
+            this.attackUntil = new long[echoes.size()];
+            this.attackStart = new Vec3[echoes.size()];
+            this.attackEnd = new Vec3[echoes.size()];
+        }
+    }
+
+    private static final class Flight {
+        final RiftWolfRift blade;
+        final Vec3 from;
+        final Vec3 to;
+        final Set<UUID> hit = new HashSet<>();
+        int age;
+        Flight(RiftWolfRift blade, Vec3 from, Vec3 to) { this.blade = blade; this.from = from; this.to = to; }
+    }
+
+    private static final class State {
+        final ServerPlayer owner;
+        final ServerLevel level;
+        final LivingEntity target;
+        final Vec3 center;
+        final boolean wasInvisible;
+        final RiftWolfRift[] portals = new RiftWolfRift[PORTAL_COUNT];
+        final boolean[] used = new boolean[PORTAL_COUNT];
+        final long started;
+        Flight flight;
+        State(ServerPlayer owner, ServerLevel level, LivingEntity target, Vec3 center) {
+            this.owner = owner; this.level = level; this.target = target; this.center = center;
+            this.wasInvisible = owner.isInvisible(); this.started = level.getGameTime();
+        }
+    }
+
+    private AbyssalAbilityManager() {}
+
+    static void init() {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                (net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event)
+                        -> recordEchoStrike(event));
+    }
+
+    static boolean fullSet(Player p) {
+        return p.getItemBySlot(EquipmentSlot.HEAD).is(RiftLord.ABYSSAL_HELMET.get())
+                && p.getItemBySlot(EquipmentSlot.CHEST).is(RiftLord.ABYSSAL_ARMOR.get(0).get())
+                && p.getItemBySlot(EquipmentSlot.LEGS).is(RiftLord.ABYSSAL_ARMOR.get(1).get())
+                && p.getItemBySlot(EquipmentSlot.FEET).is(RiftLord.ABYSSAL_ARMOR.get(2).get());
+    }
+
+    static void handle(Player player, int action, int portalEntityId) {
+        if (!(player instanceof ServerPlayer owner) || !(owner.level() instanceof ServerLevel level)) return;
+        State active = ACTIVE.get(owner.getUUID());
+        if (action == 0) {
+            if (active != null) {
+                finish(active, "Ты покинул Изнанку.");
+            } else {
+                begin(owner, level);
+            }
+        } else if (action == 1) {
+            choosePortal(owner, active, portalEntityId);
+        } else if (action == 2) {
+            beginEcho(owner);
+        } else if (action == 3) {
+            Abilities.useCollapse(owner);
+        }
+    }
+
+    private static void begin(ServerPlayer owner, ServerLevel level) {
+        if (!owner.isAlive() || owner.isSpectator() || !fullSet(owner)) {
+            owner.displayClientMessage(Component.literal("Для этой способности нужен полный комплект Бездны."), true);
+            return;
+        }
+        long now = level.getGameTime();
+        long ready = READY_AT.getOrDefault(owner.getUUID(), 0L);
+        if (now < ready) {
+            owner.displayClientMessage(Component.literal("Изнанка восстанавливается: "
+                    + Math.max(1, (ready - now + 19) / 20) + " сек."), true);
+            return;
+        }
+        LivingEntity target = findTarget(owner, level);
+        if (target == null) {
+            owner.displayClientMessage(Component.literal("Наведи прицел на живую цель в пределах 24 блоков."), true);
+            return;
+        }
+
+        Vec3 center = target.position();
+        State state = new State(owner, level, target, center);
+        ACTIVE.put(owner.getUUID(), state);
+        SpatialInstability.add(owner);
+        owner.setInvisible(true);
+        for (int i = 0; i < PORTAL_COUNT; i++) {
+            double angle = (Math.PI * 2.0 * i) / PORTAL_COUNT;
+            double x = center.x + Math.cos(angle) * PORTAL_RING;
+            double z = center.z + Math.sin(angle) * PORTAL_RING;
+            double y = target.getY() + Math.max(0.8, target.getBbHeight() * 0.55);
+            RiftWolfRift portal = RiftLord.RIFT_WOLF_RIFT.get().create(level);
+            if (portal == null) continue;
+            portal.setVisualType(RiftWolfRift.TYPE_ABYSSAL);
+            portal.setLifetime(MAX_DURATION + 24);
+            portal.setAbyssalPortal(owner.getId(), i);
+            portal.moveTo(x, y, z, (float)Math.toDegrees(angle) - 90.0F, 0.0F);
+            portal.setNoGravity(true);
+            portal.setInvulnerable(true);
+            if (level.addFreshEntity(portal)) state.portals[i] = portal;
+        }
+        for (RiftWolfRift portal : state.portals) {
+            if (portal == null) {
+                finish(state, "Не удалось сомкнуть барьер разломов.");
+                return;
+            }
+        }
+        level.playSound(null, owner.blockPosition(), SoundEvents.RESPAWN_ANCHOR_CHARGE,
+                SoundSource.PLAYERS, 0.8F, 0.55F);
+        level.playSound(null, target.blockPosition(), SoundEvents.END_PORTAL_SPAWN,
+                SoundSource.PLAYERS, 0.8F, 0.75F);
+        owner.displayClientMessage(Component.literal("Изнанка раскрыта. Нажми ПКМ по любому разлому — меч вылетит из него прямо к цели."), true);
+    }
+
+    private static Vec3 echoPosition(Vec3 origin, float yaw, int index) {
+        Vec3 forward = Vec3.directionFromRotation(0.0F, yaw).normalize();
+        // No lateral offsets: each afterimage occupies the same trail, one behind another.
+        double back = 0.75 + index * 0.36;
+        return origin.subtract(forward.scale(back));
+    }
+
+    private static void beginEcho(ServerPlayer owner) {
+        if (!owner.isAlive() || owner.isSpectator() || !fullSet(owner)) {
+            owner.displayClientMessage(Component.literal("Для Эха разлома нужен полный комплект Брони Бездны."), true);
+            return;
+        }
+        EchoState activeEcho = ECHOES.get(owner.getUUID());
+        if (activeEcho != null) {
+            finishEcho(activeEcho, "Эхо разлома рассеялось по твоему приказу.");
+            return;
+        }
+
+        ServerLevel level = owner.serverLevel();
+        long now = level.getGameTime();
+        long ready = ECHO_READY_AT.getOrDefault(owner.getUUID(), 0L);
+        if (now < ready) {
+            owner.displayClientMessage(Component.literal("Эхо разлома восстанавливается: "
+                    + Math.max(1, (ready - now + 19) / 20) + " сек."), true);
+            return;
+        }
+
+        boolean coreEmpowered = RiftGear.equippedArtifact(owner, RiftLord.RIFT_CORE.get());
+        List<RiftEchoEntity> echoes = new ArrayList<>(ECHO_COUNT);
+        for (int i = 0; i < ECHO_COUNT; i++) {
+            RiftEchoEntity echo = RiftLord.RIFT_ECHO.get().create(level);
+            if (echo == null) {
+                for (RiftEchoEntity spawned : echoes) spawned.discard();
+                owner.displayClientMessage(Component.literal("Не удалось открыть всю цепочку Эха разлома."), true);
+                return;
+            }
+
+            Vec3 spawn = echoPosition(owner.position(), owner.getYRot(), i);
+            echo.moveTo(spawn.x, spawn.y, spawn.z, owner.getYRot(), owner.getXRot());
+            echo.setYHeadRot(owner.getYRot());
+            echo.setYBodyRot(owner.getYRot());
+            echo.setNoAi(true);
+            echo.setNoGravity(true);
+            echo.setSilent(true);
+            echo.setInvulnerable(true);
+            echo.noPhysics = true;
+            if (!level.addFreshEntity(echo)) {
+                echo.discard();
+                for (RiftEchoEntity spawned : echoes) spawned.discard();
+                owner.displayClientMessage(Component.literal("Не удалось закрепить цепочку Эха в пространстве."), true);
+                return;
+            }
+            echoes.add(echo);
+        }
+
+        int duration = coreEmpowered ? ECHO_CORE_DURATION : ECHO_BASE_DURATION;
+        ECHO_READY_AT.put(owner.getUUID(), now + (coreEmpowered ? ECHO_CORE_COOLDOWN : ECHO_BASE_COOLDOWN));
+        EchoState state = new EchoState(owner, level, echoes, now + duration, coreEmpowered);
+        for (int i = 0; i <= ECHO_TRAIL_LENGTH; i++)
+            state.trail.addLast(new EchoPose(owner.position(), owner.getYRot(), owner.getXRot()));
+        ECHOES.put(owner.getUUID(), state);
+        SpatialInstability.add(owner);
+        for (RiftEchoEntity echo : echoes) {
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    echo.getX(), echo.getY() + 0.9, echo.getZ(), 18, 0.28, 0.55, 0.28, 0.045);
+        }
+        level.playSound(null, owner.blockPosition(), SoundEvents.END_PORTAL_SPAWN,
+                SoundSource.PLAYERS, 0.70F, coreEmpowered ? 0.72F : 0.90F);
+        owner.displayClientMessage(Component.literal(coreEmpowered
+                ? "Эхо усилено Ядром: 54 секунды, 6 копий цепочкой, удары по очереди."
+                : "Эхо разлома открыто: 50 секунд, 6 копий цепочкой, удары по очереди."), true);
+    }
+
+    private static void recordEchoStrike(
+            net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
+        Entity source = event.getSource().getEntity();
+        ServerPlayer owner = source instanceof ServerPlayer player ? player : null;
+        if (owner == null && event.getSource().getDirectEntity() instanceof Projectile projectile
+                && projectile.getOwner() instanceof ServerPlayer player) owner = player;
+        if (owner == null || ECHO_REPLAYING.contains(owner.getUUID())) return;
+
+        EchoState state = ECHOES.get(owner.getUUID());
+        if (state == null || state.owner != owner || state.level != owner.level()
+                || !owner.isAlive() || !fullSet(owner) || state.recorded >= state.maxStrikes) return;
+
+        LivingEntity victim = event.getEntity();
+        if (victim == owner || !victim.isAlive() || victim.level() != state.level
+                || victim.isAlliedTo(owner) || event.getAmount() < 0.75F) return;
+
+        float recordedDamage = Math.min(event.getAmount(), 32.0F);
+        long due = state.level.getGameTime() + ECHO_DELAY_TICKS;
+        for (int i = 0; i < state.echoes.size(); i++) {
+            state.strikes.add(new EchoStrike(victim.getId(), victim.getUUID(),
+                    recordedDamage, due + i * ECHO_STRIKE_INTERVAL_TICKS, i));
+            RiftEchoEntity echo = state.echoes.get(i);
+            state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    echo.getX(), echo.getY() + 1.0, echo.getZ(),
+                    3, 0.12, 0.35, 0.12, 0.025);
+        }
+        state.recorded++;
+    }
+
+    private static void tickEcho(Player player) {
+        EchoState state = ECHOES.get(player.getUUID());
+        if (state == null) return;
+        if (!(player instanceof ServerPlayer owner) || owner != state.owner
+                || !owner.isAlive() || owner.isSpectator() || owner.level() != state.level
+                || !fullSet(owner) || state.echoes.isEmpty()
+                || state.echoes.stream().anyMatch(Entity::isRemoved)) {
+            finishEcho(state, "Эхо разлома рассеялось.");
+            return;
+        }
+
+        state.trail.addLast(new EchoPose(owner.position(), owner.getYRot(), owner.getXRot()));
+        while (state.trail.size() > ECHO_TRAIL_LENGTH + 1) state.trail.removeFirst();
+        EchoPose[] poses = state.trail.toArray(new EchoPose[0]);
+        long now = state.level.getGameTime();
+        for (int i = 0; i < state.echoes.size(); i++) {
+            RiftEchoEntity echo = state.echoes.get(i);
+            int delay = ECHO_DELAY_TICKS + i * ECHO_FOLLOW_SPACING_TICKS;
+            EchoPose delayed = poses[Math.max(0, poses.length - 1 - delay)];
+            Vec3 following = echoPosition(delayed.position(), delayed.yaw(), i);
+            Vec3 position = following;
+            if (state.attackUntil[i] > now && state.attackStart[i] != null && state.attackEnd[i] != null) {
+                float progress = 1.0F - (float)(state.attackUntil[i] - now) / ECHO_ATTACK_TICKS;
+                progress = Math.max(0.0F, Math.min(1.0F, progress));
+                float arc = (float)Math.sin(progress * Math.PI) * 0.38F;
+                position = state.attackStart[i].lerp(state.attackEnd[i], progress).add(0.0, arc, 0.0);
+            }
+            echo.moveTo(position.x, position.y, position.z, delayed.yaw(), delayed.pitch());
+            echo.setYHeadRot(delayed.yaw());
+            echo.setYBodyRot(delayed.yaw());
+            echo.setDeltaMovement(Vec3.ZERO);
+            echo.setNoGravity(true);
+            echo.noPhysics = true;
+        }
+
+        Iterator<EchoStrike> iterator = state.strikes.iterator();
+        while (iterator.hasNext()) {
+            EchoStrike strike = iterator.next();
+            if (strike.dueTick() > now) continue;
+            Entity entity = state.level.getEntity(strike.targetId());
+            if (entity instanceof LivingEntity victim && victim.isAlive()
+                    && victim.getUUID().equals(strike.targetUuid()) && victim != owner
+                    && !victim.isAlliedTo(owner)) {
+                float replayDamage = Math.min(strike.damage() * state.damageScale, state.damageCap);
+                RiftEchoEntity attackingEcho = state.echoes.get(strike.echoIndex());
+                int echoIndex = strike.echoIndex();
+                state.attackStart[echoIndex] = attackingEcho.position();
+                Vec3 towardVictim = victim.position().subtract(attackingEcho.position());
+                Vec3 attackDirection = towardVictim.lengthSqr() < 1.0E-5
+                        ? Vec3.directionFromRotation(0.0F, attackingEcho.getYRot())
+                        : towardVictim.normalize();
+                state.attackEnd[echoIndex] = victim.position().add(0.0, victim.getBbHeight() * 0.45, 0.0)
+                        .subtract(attackDirection.scale(0.72));
+                state.attackUntil[echoIndex] = now + ECHO_ATTACK_TICKS;
+                ECHO_REPLAYING.add(owner.getUUID());
+                boolean hit;
+                try {
+                    victim.invulnerableTime = 0;
+                    hit = victim.hurt(state.level.damageSources().playerAttack(owner), replayDamage);
+                } finally {
+                    ECHO_REPLAYING.remove(owner.getUUID());
+                }
+                if (hit) {
+                    state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                            victim.getX(), victim.getY(0.55), victim.getZ(),
+                            18, 0.24, 0.34, 0.24, 0.045);
+                    state.level.sendParticles(ParticleTypes.CRIT,
+                            victim.getX(), victim.getY(0.55), victim.getZ(),
+                            8, 0.18, 0.26, 0.18, 0.11);
+                    state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                            attackingEcho.getX(), attackingEcho.getY() + 0.9, attackingEcho.getZ(),
+                            10, 0.18, 0.32, 0.18, 0.035);
+                    state.level.playSound(null, victim.blockPosition(), SoundEvents.ENDERMAN_HURT,
+                            SoundSource.PLAYERS, 0.42F, 1.45F);
+                }
+            }
+            iterator.remove();
+        }
+
+        if ((now % 3L) == 0L) {
+            for (RiftEchoEntity echo : state.echoes) {
+                state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        echo.getX(), echo.getY() + 0.85, echo.getZ(),
+                        3, 0.20, 0.55, 0.20, 0.018);
+            }
+        }
+        if (now >= state.endTick && state.strikes.isEmpty())
+            finishEcho(state, "Эхо разлома завершило повтор твоих ударов.");
+    }
+
+    private static void finishEcho(EchoState state, String message) {
+        ECHOES.remove(state.owner.getUUID());
+        state.strikes.clear();
+        for (RiftEchoEntity echo : state.echoes)
+            if (!echo.isRemoved()) echo.discard();
+        if (state.owner.isAlive()) state.owner.displayClientMessage(Component.literal(message), true);
+        state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                state.owner.getX(), state.owner.getY() + 0.9, state.owner.getZ(),
+                22, 0.35, 0.65, 0.35, 0.055);
+        state.level.playSound(null, state.owner.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
+                SoundSource.PLAYERS, 0.62F, 0.72F);
+    }
+
+    private static LivingEntity findTarget(ServerPlayer owner, ServerLevel level) {
+        Vec3 from = owner.getEyePosition();
+        Vec3 direction = owner.getLookAngle();
+        Vec3 to = from.add(direction.scale(24.0));
+        AABB search = owner.getBoundingBox().expandTowards(direction.scale(24.0)).inflate(1.4);
+        LivingEntity best = null;
+        Vec3 bestHit = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, search,
+                e -> e != owner && e.isAlive() && !e.isSpectator() && !e.isAlliedTo(owner))) {
+            var hit = candidate.getBoundingBox().inflate(0.28).clip(from, to);
+            if (hit.isEmpty()) continue;
+            double distance = from.distanceToSqr(hit.get());
+            if (distance < bestDistance) { bestDistance = distance; best = candidate; bestHit = hit.get(); }
+        }
+        if (best == null) return null;
+        BlockHitResult block = level.clip(new ClipContext(from, to,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        if (block.getType() != net.minecraft.world.phys.HitResult.Type.MISS && from.distanceToSqr(block.getLocation()) + 0.01 < bestDistance)
+            return null;
+        return best;
+    }
+
+    private static void choosePortal(ServerPlayer owner, State state, int entityId) {
+        if (state == null || state.owner != owner || state.level != owner.level() || !owner.isInvisible()) {
+            owner.displayClientMessage(Component.literal("Использовать разломы можно только находясь в Изнанке."), true);
+            return;
+        }
+        if (state.flight != null) {
+            owner.displayClientMessage(Component.literal("Меч ещё летит. Дождись завершения удара."), true);
+            return;
+        }
+        if (entityId < 0 || !(state.level.getEntity(entityId) instanceof RiftWolfRift portal)
+                || portal.getVisualType() != RiftWolfRift.TYPE_ABYSSAL
+                || portal.getAbyssalOwner() != owner.getId()) {
+            owner.displayClientMessage(Component.literal("Наведи прицел на один из восьми разломов и нажми ПКМ."), true);
+            return;
+        }
+        int index = portal.getPortalIndex();
+        if (index < 0 || index >= PORTAL_COUNT || state.portals[index] != portal) {
+            owner.displayClientMessage(Component.literal("Этот разлом больше не связан с твоей Изнанкой."), true);
+            return;
+        }
+        if (state.used[index]) {
+            owner.displayClientMessage(Component.literal("Этот разлом уже использован. Выбери другой."), true);
+            return;
+        }
+        if (!launchBlade(state, index)) {
+            owner.displayClientMessage(Component.literal("Не удалось открыть траекторию меча. Попробуй другой разлом."), true);
+            return;
+        }
+        state.used[index] = true;
+        portal.setAbyssalState(true, false);
+        owner.displayClientMessage(Component.literal("Разлом выстрелил мечом прямо в цель!"), true);
+    }
+
+    private static void orientBlade(RiftWolfRift blade, Vec3 direction) {
+        Vec3 dir = direction.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dir.y,
+                Math.sqrt(dir.x * dir.x + dir.z * dir.z)));
+        blade.setYRot(yaw);
+        blade.setXRot(pitch);
+    }
+
+    private static Vec3 portalCenter(RiftWolfRift portal) {
+        // RiftWolfRiftRenderer draws the Abyssal portal quad at y + 1.62.
+        return portal.position().add(0.0, 1.62, 0.0);
+    }
+
+    private static boolean launchBlade(State state, int entry) {
+        RiftWolfRift portal = state.portals[entry];
+        if (portal == null || !portal.isAlive() || state.target == null || !state.target.isAlive()) return false;
+
+        Vec3 from = portalCenter(portal);
+        Vec3 to = state.target.position().add(0.0,
+                Math.max(0.8, state.target.getBbHeight() * 0.55), 0.0);
+        Vec3 direction = to.subtract(from);
+        if (direction.lengthSqr() < 1.0E-5) return false;
+
+        RiftWolfRift blade = RiftLord.RIFT_WOLF_RIFT.get().create(state.level);
+        if (blade == null) return false;
+        blade.setVisualType(RiftWolfRift.TYPE_ABYSSAL_BLADE);
+        blade.setLifetime(FLIGHT_TICKS + 4);
+        blade.setNoGravity(true);
+        blade.setInvulnerable(true);
+        blade.moveTo(from.x, from.y, from.z, 0.0F, 0.0F);
+        orientBlade(blade, direction);
+        if (!state.level.addFreshEntity(blade)) return false;
+
+        state.flight = new Flight(blade, from, to);
+        state.level.playSound(null, BlockPos.containing(from), SoundEvents.TRIDENT_THROW.value(),
+                SoundSource.PLAYERS, 0.9F, 0.72F);
+        state.level.sendParticles(ParticleTypes.REVERSE_PORTAL, from.x, from.y, from.z,
+                28, 0.25, 0.30, 0.25, 0.06);
+        return true;
+    }
+
+    static void tick(Player player) {
+        if (player.level().isClientSide) return;
+        tickEcho(player);
+        State state = ACTIVE.get(player.getUUID());
+        if (state == null) return;
+        if (!(player instanceof ServerPlayer owner) || owner != state.owner || !owner.isAlive()
+                || owner.isSpectator() || owner.level() != state.level || !fullSet(owner)) {
+            finish(state, "Изнанка схлопнулась.");
+            return;
+        }
+        LivingEntity target = state.target;
+        if (target == null || !target.isAlive() || target.level() != state.level) {
+            finish(state, "Цель уничтожена — Изнанка закрывается.");
+            return;
+        }
+        double dx = target.getX() - state.center.x;
+        double dz = target.getZ() - state.center.z;
+        double dy = Math.abs(target.getY() - state.center.y);
+        double radial = Math.sqrt(dx * dx + dz * dz);
+        if (radial > BARRIER_RADIUS || dy > 5.0) {
+            finish(state, "Цель вырвалась из барьера разломов!");
+            return;
+        }
+        // The portals form a soft spatial cage: movement is resisted near the rim,
+        // but a sufficiently strong target can still break free and end the skill.
+        if (radial > 5.55 && radial > 0.001) {
+            Vec3 inward = new Vec3(-dx / radial, 0.0, -dz / radial);
+            target.setDeltaMovement(target.getDeltaMovement().add(inward.scale(0.13)));
+            target.hurtMarked = true;
+        }
+        long elapsed = state.level.getGameTime() - state.started;
+        if (elapsed >= MAX_DURATION) {
+            finish(state, "Время Изнанки истекло.");
+            return;
+        }
+        if ((elapsed % 4) == 0) {
+            for (RiftWolfRift rift : state.portals) {
+                if (rift == null || !rift.isAlive()) continue;
+                state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        rift.getX(), rift.getY() + 1.2, rift.getZ(), 3, 0.18, 0.32, 0.18, 0.02);
+            }
+            state.level.sendParticles(ParticleTypes.PORTAL, owner.getX(), owner.getY() + 1.0, owner.getZ(),
+                    2, 0.25, 0.55, 0.25, 0.02);
+        }
+        tickFlight(state);
+        boolean allUsed = true;
+        for (boolean used : state.used) if (!used) { allUsed = false; break; }
+        if (allUsed && state.flight == null) finish(state, "Все разломы исчерпаны. Изнанка закрывается.");
+    }
+
+    private static void tickFlight(State state) {
+        Flight f = state.flight;
+        if (f == null) return;
+        if (f.blade.isRemoved()) { state.flight = null; return; }
+        f.age++;
+        double t = Math.min(1.0, f.age / (double)FLIGHT_TICKS);
+        Vec3 next = f.from.lerp(f.to, t);
+        Vec3 last = f.from.lerp(f.to, Math.max(0.0, (f.age - 1) / (double)FLIGHT_TICKS));
+        Vec3 dir = f.to.subtract(f.from).normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dir.y,
+                Math.sqrt(dir.x * dir.x + dir.z * dir.z)));
+        f.blade.moveTo(next.x, next.y, next.z, yaw, pitch);
+        AABB swept = new AABB(last, next).inflate(0.62);
+        for (LivingEntity victim : state.level.getEntitiesOfClass(LivingEntity.class, swept,
+                e -> e != state.owner && e.isAlive() && !e.isAlliedTo(state.owner))) {
+            if (!f.hit.add(victim.getUUID())) continue;
+            victim.invulnerableTime = 0;
+            victim.hurt(state.level.damageSources().playerAttack(state.owner), BLADE_DAMAGE);
+            Vec3 push = dir.scale(0.34).add(0.0, 0.12, 0.0);
+            victim.setDeltaMovement(victim.getDeltaMovement().add(push));
+            victim.hurtMarked = true;
+            state.level.sendParticles(ParticleTypes.CRIT, victim.getX(), victim.getY(0.55), victim.getZ(),
+                    16, 0.26, 0.38, 0.26, 0.18);
+            state.level.sendParticles(ParticleTypes.REVERSE_PORTAL, victim.getX(), victim.getY(0.55), victim.getZ(),
+                    12, 0.22, 0.30, 0.22, 0.05);
+        }
+        if ((f.age % 2) == 0) state.level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                next.x, next.y, next.z, 7, 0.12, 0.12, 0.12, 0.04);
+        if (f.age >= FLIGHT_TICKS) {
+            f.blade.discard();
+            state.flight = null;
+            state.level.playSound(null, BlockPos.containing(f.to), SoundEvents.ENDERMAN_TELEPORT,
+                    SoundSource.PLAYERS, 0.65F, 0.8F);
+            state.level.sendParticles(ParticleTypes.REVERSE_PORTAL, f.to.x, f.to.y, f.to.z,
+                    24, 0.24, 0.30, 0.24, 0.05);
+            state.owner.displayClientMessage(Component.literal("Меч прошил цель. Можешь запустить следующий из оставшихся разломов."), true);
+        }
+    }
+
+    private static void finish(State state, String message) {
+        ACTIVE.remove(state.owner.getUUID());
+        for (RiftWolfRift portal : state.portals)
+            if (portal != null && !portal.isRemoved()) portal.discard();
+        if (state.flight != null && !state.flight.blade.isRemoved()) state.flight.blade.discard();
+        state.owner.setInvisible(state.wasInvisible);
+        READY_AT.put(state.owner.getUUID(), state.level.getGameTime() + COOLDOWN);
+        if (state.owner.isAlive()) state.owner.displayClientMessage(Component.literal(message), true);
+        state.level.playSound(null, state.owner.blockPosition(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(),
+                SoundSource.PLAYERS, 0.7F, 0.75F);
+    }
+
+    static void forget(Player player) {
+        UUID id = player.getUUID();
+        State state = ACTIVE.get(id);
+        if (state != null) finish(state, "Изнанка закрылась после выхода из мира.");
+        EchoState echo = ECHOES.get(id);
+        if (echo != null) finishEcho(echo, "Эхо разлома исчезло после выхода из мира.");
+        READY_AT.remove(id);
+        ECHO_READY_AT.remove(id);
+    }
+
+    static void clearLevel(ServerLevel level) {
+        for (State state : new ArrayList<>(ACTIVE.values())) if (state.level == level)
+            finish(state, "Изнанка закрылась.");
+        for (EchoState state : new ArrayList<>(ECHOES.values())) if (state.level == level)
+            finishEcho(state, "Эхо разлома рассеялось.");
+    }
+
+    static void clearAll() {
+        for (State state : new ArrayList<>(ACTIVE.values())) finish(state, "Изнанка закрылась.");
+        for (EchoState state : new ArrayList<>(ECHOES.values())) finishEcho(state, "Эхо разлома рассеялось.");
+        ACTIVE.clear();
+        ECHOES.clear();
+        ECHO_REPLAYING.clear();
+    }
+}
+
+## Source: Abilities.java
+
+### java/com/example/riftlord/Abilities.java (81317 bytes)
+
+package com.example.riftlord;
+
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Display.BlockDisplay;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+
+final class Abilities {
+    // Порядок: разрез, двойной, пространственный, территория (в тиках)
+    private static final int[] COOLDOWN = {20, 60, 300, 1200, 0, 12, 900}; // 6 — Коллапс (45 секунд)
+    private static final Map<UUID, long[]> READY = new HashMap<>();
+    private static final Map<UUID, Domain> DOMAINS = new HashMap<>();
+    private static final Map<UUID, Activation> ACTIVATIONS = new HashMap<>();
+    private static final Map<UUID, CollapseActivation> COLLAPSES = new HashMap<>();
+    private static final double DOMAIN_RADIUS = CrimsonDimension.RADIUS;
+    private static final Map<UUID, Long> MELEE_READY = new HashMap<>();
+    private record MiniHit(ServerLevel level, UUID owner, int targetId, long dueTick) {}
+    private static final List<MiniHit> MINI_HITS = new ArrayList<>();
+    private static final Map<UUID, Long> SCYTHE_PULL_READY = new HashMap<>();
+    private static final Map<UUID, Long> SCYTHE_SLASH_READY = new HashMap<>();
+    private static final List<ScythePull> SCYTHE_PULLS = new ArrayList<>();
+    private static int NEXT_SCYTHE_RIFT_ID = 1_000_000;
+    private static final int DOMAIN_ACTIVATION_TICKS = 120; // 6 секунд, кинематографическое раскрытие
+    private static final int DOMAIN_DURATION_TICKS = 1200; // 60 секунд после активации
+    private static long serverClock;
+
+    private static final class Activation {
+        final ServerLevel level;
+        final Vec3 center;
+        final long started;
+        final List<Entity> visuals = new ArrayList<>();
+        int lastShellBand = -1;
+        boolean floorCreated;
+        boolean islandsCreated;
+        boolean pillarsCreated;
+        boolean rimCreated;
+
+        Activation(ServerLevel level, Vec3 center, long started) {
+            this.level = level;
+            this.center = center;
+            this.started = started;
+        }
+    }
+
+    private static final class CollapseDebris {
+        final BlockDisplay display;
+        Vec3 velocity;
+        final float yawSpin;
+        final float pitchSpin;
+        final int maxAge;
+        int age;
+        boolean inward;
+
+        CollapseDebris(BlockDisplay display, Vec3 velocity, float yawSpin, float pitchSpin,
+                       int maxAge, boolean inward) {
+            this.display = display;
+            this.velocity = velocity;
+            this.yawSpin = yawSpin;
+            this.pitchSpin = pitchSpin;
+            this.maxAge = maxAge;
+            this.inward = inward;
+        }
+    }
+
+    private static final class CollapseActivation {
+        final ServerLevel level;
+        final Vec3 center;
+        final long started;
+        final List<CollapseDebris> debris = new ArrayList<>();
+        final Set<Long> debrisSources = new HashSet<>();
+        boolean detonated;
+
+        CollapseActivation(ServerLevel level, Vec3 center, long started) {
+            this.level = level;
+            this.center = center;
+            this.started = started;
+        }
+    }
+
+    private static final class Domain {
+        final ServerLevel level;
+        final Vec3 center;
+        final long end;
+        final UUID ownerId;
+        final List<Entity> visuals = new ArrayList<>();
+        final Set<UUID> contained = new HashSet<>();
+        final List<Long> changed = new ArrayList<>();
+        final Set<Long> floorPositions = new HashSet<>();
+        int column;
+        long lastDamageTick;
+        boolean collapsing;
+        long collapseStarted;
+
+        Domain(ServerLevel level, Vec3 center, long end, Player owner) {
+            this.level = level;
+            this.center = center;
+            this.end = end;
+            this.ownerId = owner.getUUID();
+            this.lastDamageTick = serverClock;
+            this.contained.add(owner.getUUID());
+        }
+    }
+
+    static boolean fullSet(Player p) {
+        if (!p.getItemBySlot(EquipmentSlot.HEAD).is(RiftLord.HELMET.get())) return false;
+        EquipmentSlot[] slots = {EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int i = 0; i < slots.length; i++)
+            if (!p.getItemBySlot(slots[i]).is(RiftLord.ARMOR.get(i).get())) return false;
+        return true;
+    }
+
+    static void init() {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.AttackEntityEvent e) -> miniSlash(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem e) -> {
+            if (e.getLevel().isClientSide || e.getHand() != InteractionHand.MAIN_HAND) return;
+            if (e.getItemStack().is(RiftLord.RIFT_SCYTHE.get())) {
+                e.setCanceled(true);
+                castScythePull(e.getEntity());
+            }
+        });
+        // Пол арены принадлежит территории: игроки не могут разрушать его вручную.
+        NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent e) -> {
+            long key = e.getPos().asLong();
+            for (Domain domain : DOMAINS.values()) {
+                if (domain.level == e.getLevel() && domain.floorPositions.contains(key)) {
+                    e.setCanceled(true);
+                    return;
+                }
+            }
+        });
+        // Не даём взрывам удалять созданный территорией пол.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) -> {
+            e.getAffectedBlocks().removeIf(pos -> {
+                long key = pos.asLong();
+                for (Domain domain : DOMAINS.values()) {
+                    if (domain.level == e.getLevel() && domain.floorPositions.contains(key)) return true;
+                }
+                return false;
+            });
+        });
+    }
+
+    /** Распространяем анимацию на всех игроков, которые видят владельца способности. */
+    static void playPose(Player player, int animation) {
+        if (!(player.level() instanceof ServerLevel level)) return;
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new PosePayload(player.getId(), animation, level.getGameTime()));
+    }
+
+    private static void miniSlash(net.neoforged.neoforge.event.entity.player.AttackEntityEvent event) {
+        Player player = event.getEntity();
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || !fullSet(player) || Phase.active(player) || !player.getMainHandItem().isEmpty()) return;
+        if (!(event.getTarget() instanceof LivingEntity target) || target == player || !target.isAlive()) return;
+        long now = level.getGameTime();
+        if (now < MELEE_READY.getOrDefault(player.getUUID(), 0L)) return;
+        MELEE_READY.put(player.getUUID(), now + 6L);
+
+        Vec3 center = target.getBoundingBox().getCenter();
+        Vec3 direction = player.getLookAngle().normalize();
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new MeleeSlashPayload(center, direction));
+        playPose(player, 0); // короткий удар кулаком
+        MINI_HITS.add(new MiniHit(level, player.getUUID(), target.getId(), now + 1L));
+    }
+
+    static void use(Player p, int id) {
+        if (id == 4) { Phase.use(p); return; }
+        if (id == 6) return; // Коллапс доступен только в полном комплекте Бездны.
+        if (Phase.active(p)) return;
+        if (id == 10) { scytheAirSlash(p); return; }
+        if (id < 0 || id >= COOLDOWN.length || !p.isAlive() || p.isSpectator()) return;
+        if (!(p.level() instanceof ServerLevel level) || !fullSet(p)) return;
+        long now = level.getGameTime();
+
+        // Pressing the territory key again closes an active domain, or cancels its reveal.
+        if (id == 3) {
+            Activation pending = ACTIVATIONS.remove(p.getUUID());
+            if (pending != null) {
+                PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
+                        new DomainFxPayload(p.getId(), 1, pending.center.x, pending.center.y,
+                                pending.center.z, level.getGameTime()));
+                discardVisuals(pending.visuals);
+                p.displayClientMessage(Component.literal("Алая территория отменена."), true);
+                return;
+            }
+            Domain active = DOMAINS.get(p.getUUID());
+            if (active != null) {
+                if (active.level != level) {
+                    DOMAINS.remove(p.getUUID());
+                    clearDomain(active);
+                    return;
+                }
+                if (!active.collapsing) {
+                    active.collapsing = true;
+                    active.collapseStarted = serverClock;
+                    PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
+                            new DomainFxPayload(p.getId(), 4, active.center.x, active.center.y,
+                                    active.center.z, level.getGameTime(), 0));
+                    CrimsonDimension.collapse(active.level, active.center);
+                }
+                p.displayClientMessage(Component.literal("Алая территория закрывается."), true);
+                return;
+            }
+        }
+
+        if (id == 6 && COLLAPSES.containsKey(p.getUUID())) return;
+
+        long[] ready = READY.computeIfAbsent(p.getUUID(), u -> new long[COOLDOWN.length]);
+        if (now < ready[id]) {
+            long remaining = ready[id] - now;
+            if (id == 2) {
+                syncWorldSlashCooldown(p);
+                p.displayClientMessage(Component.literal("Мировой слэш на перезарядке: "
+                        + Math.max(1, (remaining + 19) / 20) + " с"), true);
+            } else {
+                p.displayClientMessage(Component.translatable("msg.riftlord.cooldown",
+                        (remaining + 19) / 20), true);
+            }
+            return;
+        }
+
+        if (id == 3 && overlapsExistingDomain(level, p.position(), p.getUUID())) {
+            p.displayClientMessage(Component.literal("Алая территория рядом уже активна."), true);
+            return;
+        }
+
+        long cooldownTicks = RiftGear.has(p, RiftLord.RIFT_WEAVE.get())
+                ? COOLDOWN[id] * 3L / 4 : COOLDOWN[id];
+        ready[id] = now + cooldownTicks;
+        if (id == 2) syncWorldSlashCooldown(p);
+        if (id == 3) SpatialInstability.add(p);
+        if (id == 0) playPose(p, 1);
+        else if (id == 1) playPose(p, 2);
+        else if (id == 2) playPose(p, 3);
+        switch (id) {
+            case 0 -> {
+                launch(level, p, 22, 3.6, 2.4, 0, 12f, true, false);
+            }
+            case 1 -> {
+                launch(level, p, 26, 3.6, 2.8, -10, 10f, true, false);
+                launch(level, p, 26, 3.6, 2.8, 10, 10f, true, false);
+            }
+            case 2 -> {
+                launch(level, p, 160, 8.0, 12.0, 0, 100f, true, true, 0);
+            }
+            case 3 -> {
+                Activation old = ACTIVATIONS.remove(p.getUUID());
+                if (old != null) discardVisuals(old.visuals);
+                Activation activation = new Activation(level, p.position(), now);
+                ACTIVATIONS.put(p.getUUID(), activation);
+                PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
+                        new DomainFxPayload(p.getId(), 0, p.getX(), p.getY(), p.getZ(), now));
+            }
+            case 5 -> {
+                // Отдельная цепная резня: серия небольших разрезов с короткими интервалами.
+                for (int i = 0; i < 7; i++) {
+                    int tilt = ThreadLocalRandom.current().nextInt(-22, 23);
+                    launch(level, p, 19 + ThreadLocalRandom.current().nextDouble(-2, 2),
+                            5.2, 0.95 + ThreadLocalRandom.current().nextDouble(0.0, 0.45),
+                            tilt, 3.5f, false, false, i * 2);
+                }
+                playPose(p, 1);
+            }
+        }
+        RiftSounds.play(level, p.blockPosition(), id == 3 ? RiftSounds.DOMAIN_OPEN
+                        : id == 2 ? RiftSounds.SPATIAL_CUT : RiftSounds.RIFT_SLASH,
+                SoundSource.PLAYERS, id == 3 ? 0.92F : 0.78F, id == 2 ? 0.72F : 1.0F);
+    }
+
+    private static void startCollapse(ServerLevel level, Player player, long now) {
+        Vec3 from = player.getEyePosition();
+        Vec3 to = from.add(player.getLookAngle().scale(12.0));
+        BlockHitResult hit = level.clip(new ClipContext(from, to,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        Vec3 center = hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK
+                ? hit.getLocation().add(0.0, 0.22, 0.0)
+                : from.add(player.getLookAngle().scale(8.0));
+        double y = Math.max(level.getMinBuildHeight() + 2.0,
+                Math.min(level.getMaxBuildHeight() - 3.0, center.y));
+        center = new Vec3(center.x, y, center.z);
+        COLLAPSES.put(player.getUUID(), new CollapseActivation(level, center, now));
+        playPose(player, 9);
+        player.displayClientMessage(Component.literal("Пространство сжимается…"), true);
+        level.playSound(null, BlockPos.containing(center.x, center.y, center.z),
+                SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 1.35F, 0.55F);
+    }
+
+    private static void tickCollapse(Player owner, CollapseActivation collapse, long now) {
+        int age = (int) Math.max(0L, now - collapse.started);
+        Vec3 center = collapse.center;
+        ServerLevel level = collapse.level;
+
+        // A broad, three-ring vortex visibly drags the surrounding space inward.
+        if (age < 36) {
+            double progress = age / 36.0;
+            double radius = 13.5 - 12.0 * progress;
+            for (int ring = 0; ring < 3; ring++) {
+                double ringRadius = radius * (1.0 + ring * 0.19);
+                int points = 20;
+                for (int i = 0; i < points; i++) {
+                    double angle = i * Math.PI * 2.0 / points
+                            + age * (ring == 1 ? -0.22 : 0.18) + ring * 0.7;
+                    double x = center.x + Math.cos(angle) * ringRadius;
+                    double y = center.y + 0.4 + Math.sin(angle * 2.0 + age * 0.12) * (0.65 + ring * 0.25);
+                    double z = center.z + Math.sin(angle) * ringRadius;
+                    level.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y, z,
+                            1, 0.025, 0.035, 0.025, 0.025);
+                    if ((i + ring) % 2 == 0)
+                        level.sendParticles(CrimsonDimension.scarletDust(1.45F + ring * 0.2F),
+                                x, y, z, 1, 0.018, 0.025, 0.018, 0.018);
+                    if (i % 5 == 0)
+                        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z,
+                                1, 0.035, 0.06, 0.035, 0.0);
+                }
+            }
+            if (age % 6 == 0) sendCollapseBlockDebris(level, collapse, center, true, 12);
+            if (age % 3 == 0) {
+                level.sendParticles(ParticleTypes.SMOKE, center.x, center.y + 0.5, center.z,
+                        18, 2.0, 1.0, 2.0, 0.025);
+                level.sendParticles(CrimsonDimension.scarletDust(2.0F),
+                        center.x, center.y + 0.8, center.z, 22, 2.4, 1.2, 2.4, 0.045);
+            }
+            if (age % 8 == 0)
+                level.playSound(null, BlockPos.containing(center), SoundEvents.WARDEN_HEARTBEAT,
+                        SoundSource.PLAYERS, 0.8F, (float)(0.55F + progress * 0.45F));
+        }
+
+        if (age >= 36 && !collapse.detonated) {
+            collapse.detonated = true;
+            detonateCollapse(owner, level, center, collapse);
+        }
+        tickCollapseDebris(collapse);
+        if (age >= 82) {
+            COLLAPSES.remove(owner.getUUID(), collapse);
+            discardCollapseDebris(collapse);
+        }
+    }
+
+    private static void detonateCollapse(Player owner, ServerLevel level, Vec3 center, CollapseActivation collapse) {
+        BlockPos at = BlockPos.containing(center.x, center.y, center.z);
+        level.playSound(null, at, SoundEvents.GENERIC_EXPLODE.value(),
+                SoundSource.PLAYERS, 3.2F, 0.48F);
+        level.sendParticles(ParticleTypes.FLASH, center.x, center.y + 0.5, center.z,
+                1, 0.0, 0.0, 0.0, 0.0);
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, center.x, center.y + 0.5, center.z,
+                1, 0.0, 0.0, 0.0, 0.0);
+        level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 0.5, center.z,
+                100, 4.2, 2.2, 4.2, 0.48);
+        level.sendParticles(ParticleTypes.SMOKE, center.x, center.y + 0.7, center.z,
+                150, 4.6, 2.2, 4.6, 0.25);
+        level.sendParticles(CrimsonDimension.scarletDust(3.4F), center.x, center.y + 0.45, center.z,
+                220, 5.2, 2.4, 5.2, 0.11);
+        level.sendParticles(ParticleTypes.CRIT, center.x, center.y + 0.5, center.z,
+                100, 4.4, 2.0, 4.4, 0.65);
+        level.sendParticles(ParticleTypes.POOF, center.x, center.y + 0.4, center.z,
+                90, 4.0, 1.8, 4.0, 0.22);
+        releaseCollapseDebris(collapse, center);
+        sendCollapseBlockDebris(level, collapse, center, false, 88);
+
+        // Two expanding scarlet shock fronts give the blast a readable silhouette.
+        for (int ring = 0; ring < 2; ring++) {
+            double radius = ring == 0 ? 13.0 : 18.0;
+            for (int i = 0; i < 96; i++) {
+                double angle = i * Math.PI * 2.0 / 96.0 + ring * 0.035;
+                double x = center.x + Math.cos(angle) * radius;
+                double z = center.z + Math.sin(angle) * radius;
+                level.sendParticles(CrimsonDimension.scarletDust(ring == 0 ? 2.5F : 1.65F),
+                        x, center.y + 0.18 + ring * 0.12, z,
+                        2, 0.12, 0.22, 0.12, 0.035);
+                if ((i & 1) == 0)
+                    level.sendParticles(ParticleTypes.SWEEP_ATTACK,
+                            x, center.y + 0.12, z, 1, 0.04, 0.12, 0.04, 0.0);
+            }
+        }
+
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
+                new net.minecraft.world.phys.AABB(center.x - 17.0, center.y - 8.0, center.z - 17.0,
+                        center.x + 17.0, center.y + 12.0, center.z + 17.0),
+                entity -> entity.isAlive() && entity != owner)) {
+            Vec3 offset = target.position().add(0.0, target.getBbHeight() * 0.35, 0.0).subtract(center);
+            double distance = offset.length();
+            if (distance > 15.0) continue;
+            Vec3 outward = distance < 0.001 ? owner.getLookAngle().scale(-1.0) : offset.scale(1.0 / distance);
+            double strength = 1.0 - distance / 15.0;
+            target.invulnerableTime = 0;
+            target.hurt(level.damageSources().magic(), 16.0F);
+            target.setDeltaMovement(target.getDeltaMovement().add(outward.x * (3.3 + strength * 1.5),
+                    1.3 + strength * 1.3, outward.z * (3.3 + strength * 1.5)));
+            target.hurtMarked = true;
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 2, true, false));
+        }
+    }
+
+    /** Spawn non-colliding 3D block copies. The world block at each source position is untouched. */
+    private static void sendCollapseBlockDebris(ServerLevel level, CollapseActivation collapse,
+                                                 Vec3 center, boolean inward, int maximum) {
+        int room = Math.max(0, 120 - collapse.debris.size());
+        if (room == 0) return;
+        BlockPos origin = BlockPos.containing(center.x, center.y, center.z);
+        List<BlockPos> candidates = new ArrayList<>();
+        for (int x = -10; x <= 10; x++) for (int y = -9; y <= 5; y++) for (int z = -10; z <= 10; z++) {
+            if (x * x + z * z > 100) continue;
+            BlockPos pos = origin.offset(x, y, z);
+            if (!level.hasChunkAt(pos)) continue;
+            var state = level.getBlockState(pos);
+            if (state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity()
+                    || !state.blocksMotion() || isProtectedBlock(state)) continue;
+            float hardness = state.getDestroySpeed(level, pos);
+            if (hardness < 0.0F || hardness >= 50.0F || collapse.debrisSources.contains(pos.asLong())) continue;
+            candidates.add(pos.immutable());
+        }
+        Collections.shuffle(candidates, ThreadLocalRandom.current());
+        int amount = Math.min(Math.min(maximum, room), candidates.size());
+        for (int i = 0; i < amount; i++) {
+            BlockPos sourcePos = candidates.get(i);
+            var state = level.getBlockState(sourcePos);
+            if (state.isAir() || !collapse.debrisSources.add(sourcePos.asLong())) continue;
+            Vec3 source = Vec3.atCenterOf(sourcePos);
+            Vec3 radial = source.subtract(center);
+            if (radial.lengthSqr() < 1.0E-5) radial = new Vec3(0.0, 1.0, 0.0);
+            radial = radial.normalize();
+            Vec3 velocity = inward
+                    ? center.subtract(source).normalize().scale(0.28 + ThreadLocalRandom.current().nextDouble() * 0.22)
+                        .add(0.0, 0.10, 0.0)
+                    : radial.scale(2.2 + ThreadLocalRandom.current().nextDouble() * 1.8)
+                        .add(0.0, 1.45 + ThreadLocalRandom.current().nextDouble() * 1.2, 0.0);
+            spawnCollapseDisplay(level, collapse, state, source, velocity, inward);
+        }
+
+        // If the target is over an empty void, use mod blocks as a visual fallback.
+        if (amount == 0 && candidates.isEmpty() && room > 0) {
+            var fallback = new BlockPos[]{
+                    BlockPos.ZERO, BlockPos.ZERO, BlockPos.ZERO, BlockPos.ZERO
+            };
+            var states = new net.minecraft.world.level.block.state.BlockState[]{
+                    RiftLord.RIFT_BRICK.get().defaultBlockState(),
+                    RiftLord.RIFT_CRYSTAL.get().defaultBlockState(),
+                    Blocks.POLISHED_BLACKSTONE.defaultBlockState(),
+                    Blocks.NETHER_BRICKS.defaultBlockState()
+            };
+            int fallbackCount = Math.min(Math.min(4, maximum), room);
+            for (int i = 0; i < fallbackCount; i++) {
+                double angle = (i / (double)Math.max(1, fallbackCount)) * Math.PI * 2.0;
+                Vec3 source = center.add(Math.cos(angle) * (4.0 + i), -1.0 + i * 0.6, Math.sin(angle) * (4.0 + i));
+                Vec3 radial = source.subtract(center).normalize();
+                Vec3 velocity = inward ? radial.scale(-0.45).add(0.0, 0.12, 0.0)
+                        : radial.scale(2.6).add(0.0, 2.0, 0.0);
+                spawnCollapseDisplay(level, collapse, states[i], source, velocity, inward);
+            }
+        }
+    }
+
+    private static void spawnCollapseDisplay(ServerLevel level, CollapseActivation collapse,
+                                             net.minecraft.world.level.block.state.BlockState state,
+                                             Vec3 position, Vec3 velocity, boolean inward) {
+        BlockDisplay display = EntityType.BLOCK_DISPLAY.create(level);
+        if (display == null) return;
+        float sx = 0.38F + ThreadLocalRandom.current().nextFloat() * 0.52F;
+        float sy = 0.38F + ThreadLocalRandom.current().nextFloat() * 0.58F;
+        float sz = 0.38F + ThreadLocalRandom.current().nextFloat() * 0.52F;
+        CompoundTag tag = new CompoundTag();
+        tag.put("block_state", NbtUtils.writeBlockState(state));
+        CompoundTag transform = new CompoundTag();
+        transform.put("translation", collapseVectorTag(-sx * 0.5F, -sy * 0.5F, -sz * 0.5F));
+        transform.put("left_rotation", collapseQuaternionTag(new Quaternionf()));
+        transform.put("scale", collapseVectorTag(sx, sy, sz));
+        transform.put("right_rotation", collapseQuaternionTag(new Quaternionf()));
+        tag.put("transformation", transform);
+        tag.putFloat("view_range", 3.5F);
+        tag.putFloat("width", 2.0F);
+        tag.putFloat("height", 2.0F);
+        tag.putFloat("shadow_radius", 0.0F);
+        tag.putFloat("shadow_strength", 0.0F);
+        display.load(tag);
+        display.setPos(position.x, position.y, position.z);
+        display.setNoGravity(true);
+        display.setInvulnerable(true);
+        display.setSilent(true);
+        display.noPhysics = true;
+        display.addTag("riftlord_collapse_debris");
+        if (!level.addFreshEntity(display)) {
+            display.discard();
+            return;
+        }
+        collapse.debris.add(new CollapseDebris(display, velocity,
+                (ThreadLocalRandom.current().nextFloat() - 0.5F) * 22.0F,
+                (ThreadLocalRandom.current().nextFloat() - 0.5F) * 18.0F,
+                58 + ThreadLocalRandom.current().nextInt(24), inward));
+    }
+
+    private static ListTag collapseVectorTag(float x, float y, float z) {
+        ListTag tag = new ListTag();
+        tag.add(FloatTag.valueOf(x));
+        tag.add(FloatTag.valueOf(y));
+        tag.add(FloatTag.valueOf(z));
+        return tag;
+    }
+
+    private static ListTag collapseQuaternionTag(Quaternionf q) {
+        ListTag tag = new ListTag();
+        tag.add(FloatTag.valueOf(q.x));
+        tag.add(FloatTag.valueOf(q.y));
+        tag.add(FloatTag.valueOf(q.z));
+        tag.add(FloatTag.valueOf(q.w));
+        return tag;
+    }
+
+    private static void tickCollapseDebris(CollapseActivation collapse) {
+        for (int i = collapse.debris.size() - 1; i >= 0; i--) {
+            CollapseDebris piece = collapse.debris.get(i);
+            if (piece.display.isRemoved() || ++piece.age >= piece.maxAge) {
+                if (!piece.display.isRemoved()) piece.display.discard();
+                collapse.debris.remove(i);
+                continue;
+            }
+            Vec3 velocity = piece.velocity;
+            if (piece.inward && !collapse.detonated) {
+                Vec3 pull = collapse.center.subtract(piece.display.position());
+                if (pull.lengthSqr() > 0.001) velocity = velocity.scale(0.91).add(pull.normalize().scale(0.055));
+                velocity = velocity.add(0.0, 0.014, 0.0);
+            } else {
+                velocity = velocity.add(0.0, -0.045, 0.0).scale(0.986);
+            }
+            piece.velocity = velocity;
+            Vec3 next = piece.display.position().add(velocity);
+            piece.display.setPos(next.x, next.y, next.z);
+            piece.display.setYRot(piece.display.getYRot() + piece.yawSpin);
+            piece.display.setXRot(piece.display.getXRot() + piece.pitchSpin);
+        }
+    }
+
+    private static void releaseCollapseDebris(CollapseActivation collapse, Vec3 center) {
+        for (CollapseDebris piece : collapse.debris) {
+            if (!piece.inward || piece.display.isRemoved()) continue;
+            Vec3 radial = piece.display.position().subtract(center);
+            if (radial.lengthSqr() < 1.0E-5) radial = new Vec3(0.0, 1.0, 0.0);
+            radial = radial.normalize();
+            piece.velocity = radial.scale(2.5).add(0.0, 1.8, 0.0);
+            piece.inward = false;
+        }
+    }
+
+    private static void discardCollapseDebris(CollapseActivation collapse) {
+        for (CollapseDebris piece : collapse.debris)
+            if (!piece.display.isRemoved()) piece.display.discard();
+        collapse.debris.clear();
+        collapse.debrisSources.clear();
+    }
+
+    static void useCollapse(Player p) {
+        if (Phase.active(p) || !p.isAlive() || p.isSpectator()
+                || !(p.level() instanceof ServerLevel level)
+                || !AbyssalAbilityManager.fullSet(p)) return;
+        if (COLLAPSES.containsKey(p.getUUID())) return;
+        long now = level.getGameTime();
+        long[] ready = READY.computeIfAbsent(p.getUUID(), u -> new long[COOLDOWN.length]);
+        if (now < ready[6]) {
+            p.displayClientMessage(Component.literal("Коллапс на перезарядке: "
+                    + Math.max(1, (ready[6] - now + 19) / 20) + " с"), true);
+            return;
+        }
+        ready[6] = now + COOLDOWN[6];
+        SpatialInstability.add(p);
+        startCollapse(level, p, now);
+    }
+
+    static void syncWorldSlashCooldown(Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer)
+                || !(player.level() instanceof ServerLevel level)) return;
+        long[] cooldowns = READY.get(player.getUUID());
+        long remaining = cooldowns == null ? 0L
+                : Math.max(0L, cooldowns[2] - level.getGameTime());
+        PacketDistributor.sendToPlayer(serverPlayer,
+                new WorldSlashCooldownPayload((int) Math.min(Integer.MAX_VALUE, remaining)));
+    }
+
+    private static boolean overlapsExistingDomain(ServerLevel level, Vec3 center, UUID sameOwner) {
+        double minDistance = DOMAIN_RADIUS * 2.0;
+        for (Domain domain : DOMAINS.values()) {
+            if (domain.level == level && !domain.ownerId.equals(sameOwner)
+                    && domain.center.distanceTo(center) < minDistance) return true;
+        }
+        for (Map.Entry<UUID, Activation> entry : ACTIVATIONS.entrySet()) {
+            Activation activation = entry.getValue();
+            if (!entry.getKey().equals(sameOwner) && activation.level == level
+                    && activation.center.distanceTo(center) < minDistance) return true;
+        }
+        return false;
+    }
+
+    private static void discardVisuals(List<Entity> visuals) {
+        for (Entity entity : visuals) {
+            if (entity != null && !entity.isRemoved()) entity.discard();
+        }
+        visuals.clear();
+    }
+
+    private static void tickActivation(Player p, Activation activation, long now) {
+        int elapsed = (int) Math.max(0, now - activation.started);
+        if (!activation.floorCreated) {
+            CrimsonDimension.createFloor(activation.level, activation.center, activation.visuals);
+            activation.floorCreated = true;
+        }
+
+        // The shell rises only in phase 3 (seconds 2–4), rather than appearing during the hand charge.
+        int desiredBand = elapsed < 50 ? -1 : Math.min(8, (elapsed - 50) / 8);
+        while (activation.lastShellBand < desiredBand) {
+            activation.lastShellBand++;
+                        double latitude = Math.toRadians(5.0 + activation.lastShellBand * 10.0);
+            activation.level.sendParticles(CrimsonDimension.scarletDust(2.0f),
+                    activation.center.x, activation.center.y + DOMAIN_RADIUS * Math.sin(latitude),
+                    activation.center.z, 32, 4.0, 0.6, 4.0, 0.025);
+        }
+        if (elapsed >= 68 && !activation.islandsCreated) {
+            CrimsonDimension.createFloatingIslands(activation.level, activation.center, activation.visuals);
+            activation.islandsCreated = true;
+        }
+        if (elapsed >= 82 && !activation.pillarsCreated) {
+            CrimsonDimension.createPillars(activation.level, activation.center, activation.visuals);
+            activation.pillarsCreated = true;
+        }
+        if (elapsed >= 104 && !activation.rimCreated) {
+                        activation.rimCreated = true;
+        }
+
+        // Four-second hand charge and an expanding ground fracture ring.
+        Vec3 hand = p.getEyePosition().add(p.getLookAngle().scale(0.55)).add(0, -0.28, 0);
+        var red = CrimsonDimension.scarletDust(1.25f + elapsed / 160.0f);
+        for (int i = 0; i < 5; i++) {
+            double a = i * Math.PI * 2.0 / 5.0 + elapsed * 0.16;
+            double r = 0.18 + elapsed * 0.008;
+            activation.level.sendParticles(red, hand.x + Math.cos(a) * r,
+                    hand.y + Math.sin(a) * r, hand.z + Math.sin(a * 1.7) * r,
+                    2, 0.03, 0.03, 0.03, 0.006);
+        }
+        if (elapsed >= 20 && elapsed % 2 == 0) {
+            double ring = DOMAIN_RADIUS * Math.min(1.0,
+                    (elapsed - 20) / (double) (DOMAIN_ACTIVATION_TICKS - 20));
+            for (int i = 0; i < 24; i++) {
+                double a = i * Math.PI * 2.0 / 24.0 + elapsed * 0.015;
+                double x = activation.center.x + Math.cos(a) * ring;
+                double z = activation.center.z + Math.sin(a) * ring;
+                activation.level.sendParticles(red, x, activation.center.y + 0.12, z,
+                        2, 0.05, 0.12, 0.05, 0.008);
+                if (i % 4 == 0) activation.level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                        x, activation.center.y + 0.18, z, 1, 0.08, 0.1, 0.08, 0.005);
+            }
+        }
+
+        if (elapsed >= DOMAIN_ACTIVATION_TICKS) {
+            ACTIVATIONS.remove(p.getUUID());
+            Domain domain = new Domain(activation.level, activation.center,
+                    serverClock + DOMAIN_DURATION_TICKS, p);
+            domain.visuals.addAll(activation.visuals);
+            activation.visuals.clear();
+            // Clear the arena in one pass as the six-second reveal completes.
+            // The real terrain surface is deliberately retained as the walkable floor.
+            DOMAINS.put(p.getUUID(), domain);
+            PacketDistributor.sendToPlayersTrackingEntityAndSelf(p, new DomainFxPayload(p.getId(), 2,
+                    activation.center.x, activation.center.y, activation.center.z,
+                    activation.level.getGameTime(), DOMAIN_DURATION_TICKS));
+            RiftSounds.play(activation.level, activation.center, RiftSounds.DOMAIN_OPEN,
+                    SoundSource.PLAYERS, 1.35F, 0.82F);
+            activation.level.sendParticles(ParticleTypes.FLASH, activation.center.x,
+                    activation.center.y + 3.0, activation.center.z, 1, 0, 0, 0, 0);
+            activation.level.sendParticles(CrimsonDimension.scarletDust(3.0f),
+                    activation.center.x, activation.center.y + 4.0, activation.center.z,
+                    120, 8.0, 5.0, 8.0, 0.06);
+        }
+    }
+
+    private static final List<Flying> FLYING = new ArrayList<>();
+
+    private static final class Flying {
+        ServerLevel level; Player owner; Vec3 start, dir, across;
+        double done, range, speed, width; float damage; boolean breaks, big, stopOnCollision, chaotic;
+        double chaosPhase;
+        long startTick;
+        final Set<UUID> hit = new HashSet<>();
+    }
+
+    private static final class ScythePull {
+        final ServerLevel level;
+        final Player owner;
+        final Vec3 direction;
+        final ItemEntity scythe;
+        Vec3 tip;
+        Vec3 initialRift;
+        Vec3 rearRift;
+        Vec3 victimStart;
+        Vec3 victimEnd;
+        Mob victim;
+        int stage; // 0 flight, 1 open, 2 absorb, 3 emerge/pull, 4 stun, 5 close
+        int age;
+        boolean oldNoGravity;
+        boolean oldNoAi;
+        boolean oldInvisible;
+        final int flightRiftId;
+        final int originRiftId;
+        final int rearRiftId;
+        final Set<Integer> openRifts = new HashSet<>();
+
+        ScythePull(ServerLevel level, Player owner, Vec3 start, Vec3 direction, ItemEntity scythe) {
+            this.level = level;
+            this.owner = owner;
+            this.tip = start;
+            this.initialRift = start;
+            this.direction = direction;
+            this.scythe = scythe;
+            this.flightRiftId = NEXT_SCYTHE_RIFT_ID++;
+            this.originRiftId = NEXT_SCYTHE_RIFT_ID++;
+            this.rearRiftId = NEXT_SCYTHE_RIFT_ID++;
+        }
+    }
+
+    private static void castScythePull(Player player) {
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+        long now = level.getGameTime();
+        long ready = SCYTHE_PULL_READY.getOrDefault(player.getUUID(), 0L);
+        if (now < ready) {
+            player.displayClientMessage(Component.literal("Коса Разлома перезаряжается: "
+                    + Math.max(1, (ready - now + 19) / 20) + " с"), true);
+            return;
+        }
+
+        Vec3 direction = player.getLookAngle().normalize();
+        Vec3 start = player.getEyePosition().add(direction.scale(0.75));
+        ItemEntity scythe = new ItemEntity(level, start.x, start.y, start.z,
+                new ItemStack(RiftLord.RIFT_SCYTHE.get()));
+        scythe.setNoGravity(true);
+        scythe.setPickUpDelay(32767);
+        scythe.setDeltaMovement(Vec3.ZERO);
+        if (!level.addFreshEntity(scythe)) return;
+
+        SCYTHE_PULL_READY.put(player.getUUID(), now + 260L);
+        ScythePull pull = new ScythePull(level, player, start, direction, scythe);
+        SCYTHE_PULLS.add(pull);
+        SpatialInstability.add(player);
+        syncScytheRift(pull, pull.originRiftId, start, 1.15, 2.25, true);
+        player.swing(InteractionHand.MAIN_HAND, true);
+        playPose(player, 7);
+        RiftSounds.play(level, player.blockPosition(), RiftSounds.SCYTHE_THROW,
+                SoundSource.PLAYERS, 0.92F, 0.88F);
+        RiftSounds.play(level, start, RiftSounds.SCYTHE_RIFT, SoundSource.PLAYERS, 0.52F, 1.08F);
+    }
+
+    private static void scytheAirSlash(Player player) {
+        if (!(player.level() instanceof ServerLevel level) || !player.isAlive()
+                || player.isSpectator() || !player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+        // The slash is a charged attack, just like a fully recovered vanilla sword swing.
+        // Client enforces the full sword-indicator charge before sending the request.
+        long now = level.getGameTime();
+        if (now < SCYTHE_SLASH_READY.getOrDefault(player.getUUID(), 0L)) return;
+        SCYTHE_SLASH_READY.put(player.getUUID(), now + 9L);
+
+        Vec3 direction = player.getLookAngle().normalize();
+        Vec3 start = player.getEyePosition().add(direction.scale(0.72));
+        Vec3 side = direction.cross(new Vec3(0, 1, 0));
+        if (side.lengthSqr() < 1.0e-4) side = Vec3.directionFromRotation(0, player.getYRot() + 90);
+        else side = side.normalize();
+
+        Flying slash = new Flying();
+        slash.level = level;
+        slash.owner = player;
+        slash.start = start;
+        slash.dir = direction;
+        slash.across = side;
+        slash.range = 34.0;
+        slash.speed = 1.55;
+        slash.width = 0.82;
+        slash.chaotic = false;
+        slash.chaosPhase = (Math.sin(start.x * 11.7 + start.y * 7.9 + start.z * 5.3) * 0.5 + 0.5)
+                * Math.PI * 2.0;
+        slash.damage = (float) Math.max(1.0, player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        slash.breaks = false;
+        slash.big = false;
+        slash.stopOnCollision = true;
+        slash.startTick = now;
+        FLYING.add(slash);
+        player.resetAttackStrengthTicker();
+        player.swing(InteractionHand.MAIN_HAND, true);
+        playPose(player, 8);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player,
+                new FxPayload(start, direction, (float) slash.range, 99, false));
+        RiftSounds.play(level, start, RiftSounds.SCYTHE_SLASH, SoundSource.PLAYERS, 0.96F, 0.92F);
+    }
+
+    private static Vec3 lerp(Vec3 from, Vec3 to, double amount) {
+        double t = Math.max(0.0, Math.min(1.0, amount));
+        return from.add(to.subtract(from).scale(t));
+    }
+
+    private static Vec3 chaoticSlashPoint(Flying f, double distance) {
+        Vec3 up = f.dir.cross(f.across).normalize();
+        double a = Math.sin(distance * 0.58 + f.chaosPhase) * 0.78
+                + Math.sin(distance * 1.31 - f.chaosPhase * 1.7) * 0.24;
+        double b = Math.sin(distance * 0.83 + f.chaosPhase * 0.63) * 0.36
+                + Math.cos(distance * 1.73 - f.chaosPhase) * 0.13;
+        return f.start.add(f.dir.scale(distance)).add(f.across.scale(a)).add(up.scale(b));
+    }
+
+    private static void moveMobCenter(Mob mob, Vec3 center) {
+        mob.setPos(center.x, center.y - mob.getBbHeight() * 0.5, center.z);
+        mob.setDeltaMovement(Vec3.ZERO);
+        mob.hurtMarked = true;
+    }
+
+    private static void openScytheRift(ServerLevel level, Vec3 center, Vec3 direction,
+                                       double halfWidth, double halfHeight, int age) {
+        Vec3 side = new Vec3(-direction.z, 0.0, direction.x);
+        if (side.lengthSqr() < 1.0e-5) side = new Vec3(1.0, 0.0, 0.0);
+        else side = side.normalize();
+        for (int i = 0; i < 28; i++) {
+            double a = i * Math.PI * 2.0 / 28.0;
+            double pulse = 0.88 + 0.12 * Math.sin(age * 0.42 + i * 0.7);
+            Vec3 point = center.add(side.scale(Math.cos(a) * halfWidth * pulse))
+                    .add(0.0, Math.sin(a) * halfHeight * pulse, 0.0);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    point.x, point.y, point.z, 1, 0.015, 0.02, 0.015, 0.025);
+            if ((i & 1) == 0) level.sendParticles(CrimsonDimension.scarletDust(1.15F),
+                    point.x, point.y, point.z, 1, 0.01, 0.015, 0.01, 0.008);
+        }
+        for (int i = 0; i < 8; i++) {
+            double y = (i / 7.0 - 0.5) * halfHeight * 1.6;
+            Vec3 point = center.add(0.0, y, 0.0);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    point.x, point.y, point.z, 1, 0.02, 0.025, 0.02, 0.002);
+        }
+    }
+
+    private static void drawScytheChain(ScythePull pull) {
+        Vec3 from = pull.owner.getEyePosition().add(0.0, -0.28, 0.0)
+                .add(pull.owner.getLookAngle().scale(0.38));
+        Vec3 to = pull.victim != null && pull.victim.isAlive()
+                ? pull.victim.getBoundingBox().getCenter() : pull.tip;
+        Vec3 delta = to.subtract(from);
+        double length = delta.length();
+        int points = Math.max(2, Math.min(24, (int) (length * 2.2)));
+        for (int i = 0; i <= points; i++) {
+            Vec3 point = from.add(delta.scale(i / (double) points));
+            if ((i & 1) == 0) {
+                pull.level.sendParticles(CrimsonDimension.scarletDust(0.78F),
+                        point.x, point.y, point.z, 1, 0.006, 0.006, 0.006, 0.0);
+            } else {
+                pull.level.sendParticles(ParticleTypes.CRIT,
+                        point.x, point.y, point.z, 1, 0.004, 0.004, 0.004, 0.0);
+            }
+        }
+    }
+
+    private static void syncScytheRift(ScythePull pull, int id, Vec3 center,
+                                       double fullWidth, double fullHeight, boolean open) {
+        if (open) pull.openRifts.add(id);
+        else if (pull.openRifts.remove(id)) SpatialInstability.riftClosed(pull.owner);
+        float widthScale = (float) Math.max(0.42, Math.min(2.4, fullWidth / 1.9));
+        float heightScale = (float) Math.max(0.42, Math.min(2.2, fullHeight / 3.4));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(pull.owner,
+                new ScytheRiftPayload(id, open ? 0 : 2, center, pull.owner.getYRot(),
+                        widthScale, heightScale));
+    }
+
+    private static void syncAllScytheRifts(ScythePull pull, boolean open) {
+        syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, open);
+        syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, open);
+        if (pull.rearRift != null) {
+            double w = pull.victim == null ? 1.15 : pull.victim.getBbWidth() + 0.8;
+            double h = pull.victim == null ? 2.25 : pull.victim.getBbHeight() + 0.8;
+            syncScytheRift(pull, pull.rearRiftId, pull.rearRift, w, h, open);
+        }
+    }
+
+    private static void captureWithScythe(ScythePull pull, Mob victim, Vec3 impact) {
+        pull.victim = victim;
+        pull.victimStart = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
+        pull.initialRift = new Vec3(pull.initialRift.x, pull.victimStart.y, pull.initialRift.z);
+        double behind = Math.max(1.0, victim.getBbWidth() * 0.5 + 0.85);
+        pull.rearRift = pull.victimStart.add(pull.direction.scale(behind));
+        pull.oldNoGravity = victim.isNoGravity();
+        pull.oldNoAi = victim.isNoAi();
+        pull.oldInvisible = victim.isInvisible();
+        victim.setInvisible(true);
+        victim.setNoGravity(true);
+        victim.setNoAi(true);
+        victim.setDeltaMovement(Vec3.ZERO);
+        pull.scythe.discard();
+        syncScytheRift(pull, pull.flightRiftId, pull.tip, 1.15, 2.25, false);
+        syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                victim.getBbWidth() + 0.8, victim.getBbHeight() + 0.8, true);
+        pull.stage = 1;
+        pull.age = 0;
+        RiftSounds.play(pull.level, pull.initialRift, RiftSounds.SCYTHE_RIFT,
+                SoundSource.PLAYERS, 0.86F, 0.78F);
+    }
+
+    private static void releaseScytheVictim(ScythePull pull, boolean stun) {
+        Mob victim = pull.victim;
+        if (victim == null || victim.isRemoved()) return;
+        victim.setInvisible(pull.oldInvisible);
+        victim.setNoGravity(pull.oldNoGravity);
+        victim.setNoAi(pull.oldNoAi);
+        victim.setDeltaMovement(Vec3.ZERO);
+        if (stun && victim.isAlive()) {
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 5, true, false));
+            victim.addEffect(new MobEffectInstance(MobEffects.JUMP, 10, 250, true, false));
+        }
+    }
+
+    private static void cancelScythePull(ScythePull pull) {
+        if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
+        releaseScytheVictim(pull, false);
+        syncAllScytheRifts(pull, false);
+    }
+
+    private static void tickScythePulls() {
+        Iterator<ScythePull> iterator = SCYTHE_PULLS.iterator();
+        while (iterator.hasNext()) {
+            ScythePull pull = iterator.next();
+            if (pull.owner.isRemoved() || !pull.owner.isAlive() || pull.owner.level() != pull.level
+                   ) {
+                cancelScythePull(pull);
+                iterator.remove();
+                continue;
+            }
+
+            drawScytheChain(pull);
+            if (pull.stage == 0) {
+                Vec3 from = pull.tip;
+                Vec3 to = from.add(pull.direction.scale(1.55));
+                BlockHitResult blockHit = pull.level.clip(new ClipContext(from, to,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, pull.owner));
+                double blockDistance = blockHit.getType() == net.minecraft.world.phys.HitResult.Type.MISS
+                        ? Double.POSITIVE_INFINITY : from.distanceTo(blockHit.getLocation());
+
+                Mob target = pull.level.getEntitiesOfClass(Mob.class,
+                                new net.minecraft.world.phys.AABB(from, to).inflate(0.9, 0.85, 0.9),
+                                mob -> mob.isAlive() && !mob.isAlliedTo(pull.owner))
+                        .stream()
+                        .filter(mob -> from.distanceTo(mob.getBoundingBox().getCenter()) <= blockDistance + 0.15)
+                        .min(Comparator.comparingDouble(mob -> from.distanceToSqr(mob.getBoundingBox().getCenter())))
+                        .orElse(null);
+
+                if (target != null) {
+                    Vec3 impact = from.add(pull.direction.scale(Math.min(1.55,
+                            from.distanceTo(target.getBoundingBox().getCenter()))));
+                    captureWithScythe(pull, target, impact);
+                    continue;
+                }
+                if (blockHit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    pull.tip = blockHit.getLocation();
+                    pull.scythe.discard();
+                    pull.stage = 5;
+                    pull.age = 0;
+                    continue;
+                }
+
+                pull.tip = to;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.58, 0.78, pull.age);
+                if ((pull.age & 1) == 0) {
+                    syncScytheRift(pull, pull.flightRiftId, to, 1.15, 2.25, true);
+                }
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
+                pull.scythe.setPos(to.x, to.y, to.z);
+                pull.scythe.setDeltaMovement(Vec3.ZERO);
+                openScytheRift(pull.level, to.add(pull.direction.scale(0.28)),
+                        pull.direction, 0.58, 0.78, pull.age++);
+                if (pull.owner.position().distanceToSqr(to) > 34.0 * 34.0) {
+                    pull.scythe.discard();
+                    pull.stage = 5;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 1) {
+                if (pull.victim == null || !pull.victim.isAlive()) {
+                    pull.stage = 5;
+                    pull.age = 0;
+                    continue;
+                }
+                double width = 0.58 + pull.victim.getBbWidth() * 0.15;
+                double height = 0.9 + pull.victim.getBbHeight() * 0.12;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
+                syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                        pull.victim.getBbWidth() + 0.8, pull.victim.getBbHeight() + 0.8, true);
+                if (++pull.age >= 8) {
+                    pull.stage = 2;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.victim == null || !pull.victim.isAlive()) {
+                cancelScythePull(pull);
+                iterator.remove();
+                continue;
+            }
+
+            if (pull.stage == 2) {
+                double progress = ++pull.age / 12.0;
+                double width = 0.72 + pull.victim.getBbWidth() * 0.5 * progress;
+                double height = 1.0 + pull.victim.getBbHeight() * 0.5 * progress;
+                openScytheRift(pull.level, pull.initialRift, pull.direction, 0.62, 0.82, pull.age);
+                openScytheRift(pull.level, pull.rearRift, pull.direction, width, height, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift, 1.15, 2.25, true);
+                syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                        pull.victim.getBbWidth() + 0.8 + progress * 0.65,
+                        pull.victim.getBbHeight() + 0.8 + progress * 0.8, true);
+                moveMobCenter(pull.victim, lerp(pull.victimStart, pull.rearRift, progress));
+                if (pull.age >= 12) {
+                    moveMobCenter(pull.victim, pull.initialRift);
+                    pull.level.sendParticles(ParticleTypes.PORTAL,
+                            pull.initialRift.x, pull.initialRift.y, pull.initialRift.z,
+                            55, 0.45, 0.85, 0.45, 0.12);
+                    RiftSounds.play(pull.level, pull.initialRift, RiftSounds.SCYTHE_PULL,
+                            SoundSource.PLAYERS, 0.92F, 0.96F);
+                    syncScytheRift(pull, pull.rearRiftId, pull.rearRift,
+                            pull.victim.getBbWidth() + 0.8, pull.victim.getBbHeight() + 0.8, false);
+                    pull.victimStart = pull.initialRift;
+                    pull.victimEnd = pull.owner.position()
+                            .add(0.0, pull.owner.getBbHeight() * 0.55, 0.0)
+                            .add(pull.direction.scale(1.15));
+                    pull.stage = 3;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 3) {
+                double progress = ++pull.age / 12.0;
+                openScytheRift(pull.level, pull.initialRift, pull.direction,
+                        0.7, 0.95, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift,
+                        1.15, 2.25, true);
+                moveMobCenter(pull.victim, lerp(pull.victimStart, pull.victimEnd, progress));
+                if (pull.age >= 12) {
+                    pull.stage = 4;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 4) {
+                // A short, visible 0.5-second stagger after the target exits the first rift.
+                if (pull.victim != null && pull.victim.isAlive()) {
+                    pull.victim.setDeltaMovement(Vec3.ZERO);
+                    pull.victim.hurtMarked = true;
+                }
+                openScytheRift(pull.level, pull.initialRift, pull.direction,
+                        0.5 + (10 - pull.age) * 0.025, 0.75 + (10 - pull.age) * 0.03, pull.age);
+                syncScytheRift(pull, pull.originRiftId, pull.initialRift,
+                        1.15, 2.25, true);
+                if (++pull.age >= 10) {
+                    releaseScytheVictim(pull, true);
+                    pull.stage = 5;
+                    pull.age = 0;
+                }
+                continue;
+            }
+
+            if (pull.stage == 5) {
+                if (pull.age++ < 6) {
+                    double fade = 1.0 - pull.age / 6.0;
+                    openScytheRift(pull.level, pull.tip, pull.direction,
+                            0.55 * fade, 0.82 * fade, pull.age);
+                    openScytheRift(pull.level, pull.initialRift, pull.direction,
+                            0.58 * fade, 0.78 * fade, pull.age);
+                    if (pull.rearRift != null) {
+                        openScytheRift(pull.level, pull.rearRift, pull.direction,
+                                0.65 * fade, 0.85 * fade, pull.age);
+                    }
+                } else {
+                    if (pull.scythe != null && !pull.scythe.isRemoved()) pull.scythe.discard();
+                    syncAllScytheRifts(pull, false);
+                    iterator.remove();
+                }
+            }
+        }
+    }
+
+    private static void launch(ServerLevel level, Player p, double range, double speed, double width,
+                               int tilt, float damage, boolean breaks, boolean big) {
+        launch(level, p, range, speed, width, tilt, damage, breaks, big, 0);
+    }
+
+    private static void launch(ServerLevel level, Player p, double range, double speed, double width,
+                               int tilt, float damage, boolean breaks, boolean big, int delay) {
+        Vec3 eye = p.getEyePosition(), look = p.getLookAngle().normalize();
+        Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90).normalize();
+        Vec3 shotLook = tilt != 0
+                ? look.yRot((float) Math.toRadians(tilt)).normalize() : look;
+        Vec3 hand = eye.add(shotLook.scale(0.55)).add(right.scale(tilt == 0 ? 0.0 : Math.signum(tilt) * 0.25));
+        Vec3 aim = eye.add(shotLook.scale(range));
+        Flying f = new Flying();
+        f.level = level; f.owner = p; f.start = hand; f.dir = aim.subtract(hand).normalize();
+        f.range = range; f.speed = speed; f.width = width;
+        f.damage = damage; f.breaks = breaks; f.big = big; f.startTick = level.getGameTime() + delay;
+        Vec3 side = f.dir.cross(new Vec3(0, 1, 0));
+        side = side.lengthSqr() < 1e-4 ? right : side.normalize();
+        f.across = side;
+        FLYING.add(f);
+        p.swing(InteractionHand.MAIN_HAND, true);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,
+                new FxPayload(hand, f.dir, (float) f.range, tilt, big));
+    }
+
+    static void fly() {
+        FLYING.removeIf(f -> {
+            if (!f.owner.isAlive() || f.owner.isRemoved() || f.owner.level() != f.level) return true;
+            if (f.level.getGameTime() < f.startTick) return false;
+            double next = Math.min(f.range, f.done + f.speed);
+            boolean blocked = false;
+            if (f.stopOnCollision) {
+                Vec3 from = f.start.add(f.dir.scale(f.done));
+                Vec3 to = f.start.add(f.dir.scale(next));
+                BlockHitResult obstruction = f.level.clip(new ClipContext(from, to,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, f.owner));
+                if (obstruction.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+                    next = Math.max(f.done, Math.min(next,
+                            f.done + from.distanceTo(obstruction.getLocation()) - 0.08));
+                    blocked = true;
+                }
+            }
+
+            boolean entityHit = false;
+            for (double s = f.done; s <= next; s += 0.5) {
+                double w = f.width * Math.min(1, 0.25 + s / 5);
+                for (double t = -1; t <= 1; t += 0.5 / Math.max(1, w)) {
+                    Vec3 center = f.chaotic ? chaoticSlashPoint(f, s) : f.start.add(f.dir.scale(s));
+                    Vec3 up = f.dir.cross(f.across).normalize();
+                    Vec3 at = center.add(f.dir.scale(-t * t * w * 0.6))
+                            .add(f.across.scale(t * w))
+                            .add(up.scale(f.chaotic ? Math.sin(s * 0.92 + f.chaosPhase) * 0.12 : 0.0));
+                    if (at.subtract(f.start).dot(f.dir) < 0) continue;
+                    strike(f, at);
+                    if (f.stopOnCollision && !f.hit.isEmpty()) {
+                        entityHit = true;
+                        break;
+                    }
+                    if (f.breaks) {
+                        cut(f, BlockPos.containing(at));
+                        if (f.big) {
+                            cut(f, BlockPos.containing(at.add(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7))));
+                            cut(f, BlockPos.containing(at.add(f.across.scale(1.3))));
+                            cut(f, BlockPos.containing(at.subtract(f.across.scale(1.3))));
+                            for (int dy = 1; dy <= 3; dy++) {
+                                cut(f, BlockPos.containing(at.add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, dy, 0)));
+                                cut(f, BlockPos.containing(at.add(f.across.scale(0.7)).add(0, -dy, 0)));
+                                cut(f, BlockPos.containing(at.subtract(f.across.scale(0.7)).add(0, -dy, 0)));
+                            }
+                        } else {
+                            cut(f, BlockPos.containing(at.add(0, 1, 0)));
+                            cut(f, BlockPos.containing(at.add(0, -1, 0)));
+                        }
+                    }
+                    if (f.big && ((int) (s * 2)) % 4 == 0 && Math.abs(t) < 0.8) {
+                        f.level.sendParticles(CrimsonDimension.scarletDust(1.3f), at.x, at.y, at.z, 4, 0.18, 0.18, 0.18, 0.012);
+                    } else if (!f.big && ((int) (s * 2)) % 6 == 0 && Math.abs(t) < 0.7) {
+                        f.level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z, 2, 0.12, 0.12, 0.12, 0.12);
+                    }
+                }
+                if (entityHit) break;
+            }
+            f.done = next;
+            return entityHit || blocked || next >= f.range;
+        });
+    }
+
+    private static void strike(Flying f, Vec3 at) {
+        for (LivingEntity e : f.level.getEntitiesOfClass(LivingEntity.class,
+                new net.minecraft.world.phys.AABB(at, at).inflate(0.6),
+                e -> e != f.owner && e.isAlive() && !e.isAlliedTo(f.owner))) {
+            if (!f.hit.add(e.getUUID())) continue;
+            e.invulnerableTime = 0;
+            e.hurt(f.big ? f.level.damageSources().indirectMagic(f.owner, f.owner)
+                    : f.level.damageSources().playerAttack(f.owner), f.damage);
+            if (f.chaotic) RiftSounds.play(f.level, e.blockPosition(), RiftSounds.SCYTHE_HIT,
+                    SoundSource.PLAYERS, 0.78F, 0.88F + f.level.random.nextFloat() * 0.2F);
+            f.level.sendParticles(ParticleTypes.CRIT, e.getX(), e.getY(0.5), e.getZ(), 28, 0.45, 0.55, 0.45, 0.35);
+            f.level.sendParticles(CrimsonDimension.scarletDust(1.5f), e.getX(), e.getY(0.5), e.getZ(), 12, 0.35, 0.45, 0.35, 0.018);
+        }
+    }
+
+    private static void cut(Flying f, BlockPos pos) {
+        if (!f.level.isLoaded(pos) || !f.owner.mayBuild() || !f.level.mayInteract(f.owner, pos)) return;
+        var state = f.level.getBlockState(pos);
+        if (state.isAir()) return;
+
+        // Only the spatial slash (big=true) severs fluids. Waterlogged blocks are
+        // dried without destroying their solid block; standalone modded fluids are
+        // removed even when their reported hardness is effectively unbreakable.
+        if (f.big && !state.getFluidState().isEmpty()) {
+            if (state.hasProperty(BlockStateProperties.WATERLOGGED)
+                    && state.getValue(BlockStateProperties.WATERLOGGED)) {
+                if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(f.level, pos, state, f.owner)).isCanceled()) return;
+                f.level.setBlock(pos, state.setValue(BlockStateProperties.WATERLOGGED, false), Block.UPDATE_CLIENTS);
+                return;
+            }
+            if (!state.hasBlockEntity()) {
+                if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(f.level, pos, state, f.owner)).isCanceled()) return;
+                if (state.getBlock() instanceof LiquidBlock || !state.getFluidState().isEmpty()) {
+                    f.level.destroyBlock(pos, false, f.owner);
+                    return;
+                }
+            }
+        }
+
+        float hardness = state.getDestroySpeed(f.level, pos);
+        // Bedrock, obsidian and block entities remain protected for solid blocks.
+        if (hardness < 0 || hardness >= 50 || state.hasBlockEntity()) return;
+        if (NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(f.level, pos, state, f.owner)).isCanceled()) return;
+        f.level.destroyBlock(pos, false, f.owner);
+    }
+
+    static void tick(Player p) {
+        if (!(p.level() instanceof ServerLevel level)) return;
+        long now = level.getGameTime();
+        if (now % 20 == 0 && fullSet(p)) {
+            var effects = List.of(MobEffects.DAMAGE_BOOST, MobEffects.MOVEMENT_SPEED,
+                    MobEffects.JUMP, MobEffects.DAMAGE_RESISTANCE, MobEffects.HEALTH_BOOST);
+            int[] power = {1, 1, 1, 0, 4};
+            for (int i = 0; i < power.length; i++)
+                p.addEffect(new MobEffectInstance(effects.get(i), 60, power[i], true, false));
+        }
+        if (now % 20 == 0 && AbyssalAbilityManager.fullSet(p)) {
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 60, 0, true, false));
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 60, 0, true, false));
+            p.addEffect(new MobEffectInstance(MobEffects.JUMP, 60, 0, true, false));
+            p.addEffect(new MobEffectInstance(MobEffects.HEALTH_BOOST, 60, 0, true, false));
+        }
+
+        CollapseActivation collapse = COLLAPSES.get(p.getUUID());
+        if (collapse != null) {
+            if (collapse.level != level || !p.isAlive() || !AbyssalAbilityManager.fullSet(p)) {
+                COLLAPSES.remove(p.getUUID());
+                discardCollapseDebris(collapse);
+            } else {
+                tickCollapse(p, collapse, now);
+            }
+        }
+
+        Activation activation = ACTIVATIONS.get(p.getUUID());
+   
+... [truncated]
+
+## Source: RiftLord.java
+
+### java/com/example/riftlord/RiftLord.java (28235 bytes)
+
+package com.example.riftlord;
+
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.SimpleCookingSerializer;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.item.*;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import java.util.*;
+
+@Mod(RiftLord.ID)
+public class RiftLord {
+    public static final String ID = "riftlord";
+    static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, ID);
+    static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(Registries.BLOCK, ID);
+    static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES = DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
+    static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, ID);
+    static final DeferredRegister<ArmorMaterial> MATERIALS = DeferredRegister.create(Registries.ARMOR_MATERIAL, ID);
+    static final DeferredRegister<RecipeType<?>> RECIPE_TYPES = DeferredRegister.create(Registries.RECIPE_TYPE, ID);
+    static final DeferredRegister<RecipeSerializer<?>> RECIPE_SERIALIZERS = DeferredRegister.create(Registries.RECIPE_SERIALIZER, ID);
+    static final DeferredHolder<RecipeType<?>, RecipeType<RiftRefiningRecipe>> REFINING_TYPE =
+            RECIPE_TYPES.register("refining", () -> RecipeType.<RiftRefiningRecipe>simple(ResourceLocation.fromNamespaceAndPath(ID, "refining")));
+    static final DeferredHolder<RecipeSerializer<?>, RecipeSerializer<RiftRefiningRecipe>> REFINING_SERIALIZER =
+            RECIPE_SERIALIZERS.register("refining", () -> new SimpleCookingSerializer<>(RiftRefiningRecipe::new, 240));
+
+    static final Holder<ArmorMaterial> RIFT = MATERIALS.register("rift", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 3, ArmorItem.Type.CHESTPLATE, 8,
+                   ArmorItem.Type.LEGGINGS, 6, ArmorItem.Type.BOOTS, 3),
+            15, RiftSounds.ARMOR_EQUIP, () -> Ingredient.of(Items.NETHERITE_INGOT),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "rift"))),
+            3f, 0.1f));
+
+    // Separate mid-game cosmetic armor set. It has no set bonus or ability.
+    static final Holder<ArmorMaterial> ABYSSAL = MATERIALS.register("abyssal", () -> new ArmorMaterial(
+            Map.of(ArmorItem.Type.HELMET, 2, ArmorItem.Type.CHESTPLATE, 6,
+                   ArmorItem.Type.LEGGINGS, 5, ArmorItem.Type.BOOTS, 2),
+            14, RiftSounds.ARMOR_EQUIP, () -> Ingredient.of(Items.AMETHYST_SHARD),
+            List.of(new ArmorMaterial.Layer(ResourceLocation.fromNamespaceAndPath(ID, "abyssal"))),
+            0.0f, 0.0f));
+
+    // Keep this order stable: Abilities.fullSet uses chestplate, leggings, boots.
+    static final List<DeferredHolder<Item, ArmorItem>> ARMOR = List.of(
+            armor("rift_chestplate", ArmorItem.Type.CHESTPLATE),
+            armor("rift_leggings", ArmorItem.Type.LEGGINGS),
+            armor("rift_boots", ArmorItem.Type.BOOTS));
+    static final DeferredHolder<Item, ArmorItem> HELMET =
+            armor("rift_helmet", ArmorItem.Type.HELMET);
+
+    static DeferredHolder<Item, ArmorItem> abyssalArmor(String name, ArmorItem.Type type) {
+        return ITEMS.register(name, () -> new ArmorItem(ABYSSAL, type,
+                new Item.Properties().durability(type.getDurability(18))));
+    }
+
+    static final List<DeferredHolder<Item, ArmorItem>> ABYSSAL_ARMOR = List.of(
+            abyssalArmor("abyssal_chestplate", ArmorItem.Type.CHESTPLATE),
+            abyssalArmor("abyssal_leggings", ArmorItem.Type.LEGGINGS),
+            abyssalArmor("abyssal_boots", ArmorItem.Type.BOOTS));
+    static final DeferredHolder<Item, ArmorItem> ABYSSAL_HELMET =
+            abyssalArmor("abyssal_helmet", ArmorItem.Type.HELMET);
+
+    static DeferredHolder<Item, ArmorItem> armor(String name, ArmorItem.Type type) {
+        return ITEMS.register(name, () -> new ArmorItem(RIFT, type,
+                new Item.Properties().durability(type.getDurability(37))));
+    }
+
+    // Blood Monarch progression items.
+    static final DeferredHolder<Item, Item> BLOOD_HEART = ITEMS.register("blood_heart",
+            () -> new Item(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, Item> CRIMSON_SHARD = ITEMS.register("crimson_shard",
+            () -> new Item(new Item.Properties().fireResistant().rarity(Rarity.RARE)));
+    static final DeferredHolder<Item, Item> RIFT_THREAD = ITEMS.register("rift_thread",
+            () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> EXECUTIONER_BRAND = ITEMS.register("executioner_brand",
+            () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> SENTINEL_CORE = ITEMS.register("sentinel_core",
+            () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> BLADE_SHARD = ITEMS.register("blade_shard",
+            () -> new Item(new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_WEAVE = ITEMS.register("rift_weave",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<Item, Item> CLEAVER = ITEMS.register("executioner_cleaver",
+            () -> new RiftGear.Cleaver());
+    static final DeferredHolder<Item, Item> WARD_AMULET = ITEMS.register("ward_amulet",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<Item, Item> DUSK_BLADE = ITEMS.register("dusk_blade",
+            () -> new RiftGear.DuskBlade());
+    static final DeferredHolder<Item, Item> RIFT_SEAL = ITEMS.register("rift_seal",
+            () -> new RiftGear.Seal());
+    static final DeferredHolder<EntityType<?>, EntityType<Devourer>> DEVOURER = ENTITY_TYPES.register("devourer",
+            () -> EntityType.Builder.of(Devourer::new, MobCategory.MONSTER)
+                    .sized(2.2F, 4.0F).clientTrackingRange(12).build("riftlord:devourer"));
+    static final DeferredHolder<Item, Item> RIFT_STAFF = ITEMS.register("rift_staff", () -> new RiftStaff());
+    static final DeferredHolder<Item, Item> DEVOURER_SPAWN_EGG = ITEMS.register("devourer_spawn_egg",
+            () -> new net.neoforged.neoforge.common.DeferredSpawnEggItem(DEVOURER, 0x180C22, 0xCD78FF, new Item.Properties()));
+    static final DeferredHolder<Item, Item> RUBY = ITEMS.register("ruby",
+            () -> new Item(new Item.Properties().fireResistant().rarity(Rarity.UNCOMMON)));
+    static final DeferredHolder<Item, Item> REFINED_NETHERITE = ITEMS.register("refined_netherite",
+            () -> new Item(new Item.Properties().fireResistant().rarity(Rarity.RARE)));
+    static final DeferredHolder<Item, Item> MONARCH_METAL = ITEMS.register("monarch_metal",
+            () -> new Item(new Item.Properties().fireResistant().rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, Item> RIFT_CORE = ITEMS.register("rift_core",
+            () -> new Item(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, RiftKunaiItem> RIFT_KUNAI = ITEMS.register("rift_kunai",
+            () -> new RiftKunaiItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, RiftScytheItem> RIFT_SCYTHE = ITEMS.register("rift_scythe",
+            () -> new RiftScytheItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+
+    // Dedicated machine: refined netherite can only be produced in this block.
+    static final DeferredHolder<Block, Block> NETHERITE_REFINERY = BLOCKS.register("netherite_refinery",
+            () -> new RiftRefineryBlock(BlockBehaviour.Properties.of().strength(5.0F, 12.0F)
+                    .requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK)
+                    .lightLevel(state -> state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT) ? 10 : 0)));
+    static final DeferredHolder<Item, Item> NETHERITE_REFINERY_ITEM = ITEMS.register("netherite_refinery",
+            () -> new BlockItem(NETHERITE_REFINERY.get(), new Item.Properties()));
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RiftRefineryBlockEntity>> NETHERITE_REFINERY_ENTITY =
+            BLOCK_ENTITY_TYPES.register("netherite_refinery", () -> BlockEntityType.Builder
+                    .of(RiftRefineryBlockEntity::new, NETHERITE_REFINERY.get()).build(null));
+
+    // Custom black/crimson decorative blocks shared by rift arenas and Crimson Bounds.
+    static final DeferredHolder<Block, Block> RIFT_BRICK = BLOCKS.register("rift_brick",
+            () -> new Block(BlockBehaviour.Properties.of().strength(4.5F, 12.0F).sound(SoundType.DEEPSLATE)));
+    static final DeferredHolder<Block, Block> RIFT_RUNE = BLOCKS.register("rift_rune",
+            () -> new Block(BlockBehaviour.Properties.of().strength(5.0F, 18.0F)
+                    .lightLevel(state -> 6).sound(SoundType.DEEPSLATE)));
+    static final DeferredHolder<Block, Block> RIFT_CRYSTAL = BLOCKS.register("rift_crystal",
+            () -> new Block(BlockBehaviour.Properties.of().strength(3.0F, 10.0F)
+                    .lightLevel(state -> 11).sound(SoundType.AMETHYST)));
+
+    static final DeferredHolder<Item, Item> RIFT_BRICK_ITEM = ITEMS.register("rift_brick",
+            () -> new BlockItem(RIFT_BRICK.get(), new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_RUNE_ITEM = ITEMS.register("rift_rune",
+            () -> new BlockItem(RIFT_RUNE.get(), new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_CRYSTAL_ITEM = ITEMS.register("rift_crystal",
+            () -> new BlockItem(RIFT_CRYSTAL.get(), new Item.Properties()));
+
+    static final DeferredHolder<Block, Block> RIFT_PORTAL = BLOCKS.register("rift_portal",
+            () -> new RiftPortalBlock(BlockBehaviour.Properties.of()
+                    .noCollission().noOcclusion().strength(-1.0F, 3_600_000.0F)
+                    .lightLevel(state -> state.getValue(RiftPortalBlock.CORE) ? 12 : 0).sound(SoundType.GLASS)));
+    static final DeferredHolder<Item, Item> RIFT_PORTAL_ITEM = ITEMS.register("rift_portal",
+            () -> new BlockItem(RIFT_PORTAL.get(), new Item.Properties()));
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RiftPortalBlockEntity>> RIFT_PORTAL_ENTITY =
+            BLOCK_ENTITY_TYPES.register("rift_portal", () -> BlockEntityType.Builder
+                    .of(RiftPortalBlockEntity::new, RIFT_PORTAL.get()).build(null));
+
+    static final DeferredHolder<Block, Block> RIFT_CACHE = BLOCKS.register("rift_cache",
+            () -> new RiftCacheBlock(BlockBehaviour.Properties.of().strength(7.0F, 1_200.0F)
+                    .requiresCorrectToolForDrops().sound(SoundType.NETHERITE_BLOCK).lightLevel(state -> 5)));
+    static final DeferredHolder<Item, Item> RIFT_CACHE_ITEM = ITEMS.register("rift_cache",
+            () -> new BlockItem(RIFT_CACHE.get(), new Item.Properties().stacksTo(1)));
+    static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RiftCacheBlockEntity>> RIFT_CACHE_ENTITY =
+            BLOCK_ENTITY_TYPES.register("rift_cache", () -> BlockEntityType.Builder
+                    .of(RiftCacheBlockEntity::new, RIFT_CACHE.get()).build(null));
+
+    static final DeferredHolder<EntityType<?>, EntityType<RiftWolfRift>> RIFT_WOLF_RIFT = ENTITY_TYPES.register("rift_wolf_rift",
+            () -> EntityType.Builder.of(RiftWolfRift::new, MobCategory.MISC)
+                    .sized(2.5F, 3.3F).clientTrackingRange(12).updateInterval(1).build("riftlord:rift_wolf_rift"));
+
+    static final DeferredHolder<EntityType<?>, EntityType<RiftWolf>> RIFT_WOLF = ENTITY_TYPES.register("rift_wolf",
+            () -> EntityType.Builder.of(RiftWolf::new, MobCategory.CREATURE)
+                    .sized(0.80F, 1.35F).clientTrackingRange(12).build("riftlord:rift_wolf"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftEchoEntity>> RIFT_ECHO = ENTITY_TYPES.register("rift_echo",
+            () -> EntityType.Builder.of(RiftEchoEntity::new, MobCategory.MISC)
+                    .sized(0.62F, 1.82F).clientTrackingRange(12).updateInterval(1)
+                    .build("riftlord:rift_echo"));
+
+    static final DeferredHolder<Item, WolfGravestoneItem> WOLF_GRAVESTONE = ITEMS.register("wolf_gravestone",
+            () -> new WolfGravestoneItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+
+    static final DeferredHolder<Item, Item> RIFT_WOLF_CALL = ITEMS.register("rift_wolf_call",
+            () -> new RiftWolfSummonItem(new Item.Properties().fireResistant().stacksTo(1).rarity(Rarity.EPIC)));
+    static final DeferredHolder<Item, SpawnEggItem> RIFT_WOLF_SPAWN_EGG = ITEMS.register("rift_wolf_spawn_egg",
+            () -> new SpawnEggItem(RIFT_WOLF.get(), 0x170D18, 0xD51B3B, new Item.Properties()));
+
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftMage>> RIFT_MAGE = ENTITY_TYPES.register("rift_mage",
+            () -> EntityType.Builder.of(RiftMobs.RiftMage::new, MobCategory.MONSTER)
+                    .sized(0.82F, 2.10F).clientTrackingRange(10).build("riftlord:rift_mage"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftExecutioner>> RIFT_EXECUTIONER = ENTITY_TYPES.register("rift_executioner",
+            () -> EntityType.Builder.of(RiftMobs.RiftExecutioner::new, MobCategory.MONSTER)
+                    .sized(1.18F, 2.90F).clientTrackingRange(12).build("riftlord:rift_executioner"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftSentinel>> RIFT_SENTINEL = ENTITY_TYPES.register("rift_sentinel",
+            () -> EntityType.Builder.of(RiftMobs.RiftSentinel::new, MobCategory.MONSTER)
+                    .sized(0.95F, 2.85F).clientTrackingRange(12).build("riftlord:rift_sentinel"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.FallenBlade>> FALLEN_BLADE = ENTITY_TYPES.register("fallen_blade",
+            () -> EntityType.Builder.of(RiftMobs.FallenBlade::new, MobCategory.MONSTER)
+                    .sized(0.7F, 1.95F).clientTrackingRange(12).build("riftlord:fallen_blade"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftMobs.RiftStalker>> RIFT_STALKER = ENTITY_TYPES.register("rift_stalker",
+            () -> EntityType.Builder.of(RiftMobs.RiftStalker::new, MobCategory.MONSTER)
+                    .sized(0.92F, 3.1F).clientTrackingRange(16).build("riftlord:rift_stalker"));
+    static final DeferredHolder<EntityType<?>, EntityType<RiftKunaiProjectile>> RIFT_KUNAI_PROJECTILE = ENTITY_TYPES.register("rift_kunai_projectile",
+            () -> EntityType.Builder.<RiftKunaiProjectile>of(RiftKunaiProjectile::new, MobCategory.MISC)
+                    .sized(0.22F, 0.22F).clientTrackingRange(8).updateInterval(1).build("riftlord:rift_kunai_projectile"));
+
+    static final DeferredHolder<Item, Item> RIFT_MAGE_SPAWN_EGG = ITEMS.register("rift_mage_spawn_egg",
+            () -> new SpawnEggItem(RIFT_MAGE.get(), 0x4A0A12, 0xE02040, new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_EXECUTIONER_SPAWN_EGG = ITEMS.register("rift_executioner_spawn_egg",
+            () -> new SpawnEggItem(RIFT_EXECUTIONER.get(), 0x1A0508, 0xC01830, new Item.Properties()));
+    static final DeferredHolder<Item, Item> RIFT_SENTINEL_SPAWN_EGG = ITEMS.register("rift_sentinel_spawn_egg",
+            () -> new SpawnEggItem(RIFT_SENTINEL.get(), 0x2A1018, 0xFF3040, new Item.Properties()));
+    static final DeferredHolder<Item, Item> FALLEN_BLADE_SPAWN_EGG = ITEMS.register("fallen_blade_spawn_egg",
+            () -> new SpawnEggItem(FALLEN_BLADE.get(), 0x180810, 0xFF5060, new Item.Properties()));
+
+    static final DeferredHolder<Item, Item> RIFT_STALKER_SPAWN_EGG = ITEMS.register("rift_stalker_spawn_egg",
+            () -> new SpawnEggItem(RIFT_STALKER.get(), 0x160D20, 0xF32B68, new Item.Properties()));
+    static final DeferredHolder<EntityType<?>, EntityType<com.example.riftlord.herald.RiftHerald>> RIFT_HERALD =
+            ENTITY_TYPES.register("rift_herald", () -> EntityType.Builder.of(
+                    com.example.riftlord.herald.RiftHerald::new, MobCategory.MONSTER)
+                    .sized(2.0F, 4.2F).clientTrackingRange(8).updateInterval(2).build("riftlord:rift_herald"));
+    static final DeferredHolder<Item, Item> RIFT_HERALD_SPAWN_EGG = ITEMS.register("rift_herald_spawn_egg",
+            () -> new SpawnEggItem(RIFT_HERALD.get(), 0x17070D, 0xE42A5D, new Item.Properties()));
+
+    static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
+
+    static {
+        TABS.register("main", () -> CreativeModeTab.builder()
+                .title(Component.translatable("itemGroup.riftlord"))
+                .icon(() -> new ItemStack(HELMET.get()))
+                .displayItems((params, out) -> {
+                    out.accept(HELMET.get());
+                    ARMOR.forEach(a -> out.accept(a.get()));
+                    out.accept(ABYSSAL_HELMET.get());
+                    ABYSSAL_ARMOR.forEach(a -> out.accept(a.get()));
+                    out.accept(BLOOD_HEART.get());
+                    out.accept(CRIMSON_SHARD.get());
+                    out.accept(RUBY.get());
+                    out.accept(RIFT_THREAD.get());
+                    out.accept(EXECUTIONER_BRAND.get());
+                    out.accept(SENTINEL_CORE.get());
+                    out.accept(BLADE_SHARD.get());
+                    out.accept(RIFT_WEAVE.get());
+                    out.accept(CLEAVER.get());
+                    out.accept(WARD_AMULET.get());
+                    out.accept(DUSK_BLADE.get());
+                    out.accept(RIFT_SEAL.get());
+                    out.accept(REFINED_NETHERITE.get());
+                    out.accept(MONARCH_METAL.get());
+                    out.accept(RIFT_CORE.get());
+                    out.accept(RIFT_KUNAI.get());
+                    out.accept(RIFT_SCYTHE.get());
+                    out.accept(NETHERITE_REFINERY_ITEM.get());
+                    out.accept(RIFT_BRICK_ITEM.get());
+                    out.accept(RIFT_RUNE_ITEM.get());
+                    out.accept(RIFT_CRYSTAL_ITEM.get());
+                    out.accept(RIFT_CACHE_ITEM.get());
+                    out.accept(RIFT_MAGE_SPAWN_EGG.get());
+                    out.accept(RIFT_EXECUTIONER_SPAWN_EGG.get());
+                    out.accept(RIFT_SENTINEL_SPAWN_EGG.get());
+                    out.accept(FALLEN_BLADE_SPAWN_EGG.get());
+                    out.accept(WOLF_GRAVESTONE.get());
+                    out.accept(RIFT_WOLF_CALL.get());
+                    out.accept(RIFT_WOLF_SPAWN_EGG.get());
+                    out.accept(RIFT_STALKER_SPAWN_EGG.get());
+                    out.accept(DEVOURER_SPAWN_EGG.get());
+                    out.accept(RIFT_HERALD_SPAWN_EGG.get());
+                    out.accept(RIFT_STAFF.get());
+                    out.accept(RIFT_PORTAL_ITEM.get());
+                })
+                .build());
+    }
+
+
+    public RiftLord(IEventBus bus, net.neoforged.fml.ModContainer container) {
+        RiftlordDiagnostics.boot();
+        RiftWorldgen.register(bus);
+        if (FMLEnvironment.dist.isClient()) container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, Fx.SPEC);
+        RiftGear.init();
+        RiftStaff.init();
+        RiftSounds.REGISTER.register(bus);
+        MATERIALS.register(bus);
+        RECIPE_TYPES.register(bus);
+        RECIPE_SERIALIZERS.register(bus);
+        BLOCKS.register(bus);
+        BLOCK_ENTITY_TYPES.register(bus);
+        ENTITY_TYPES.register(bus);
+        ITEMS.register(bus);
+        bus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent e) -> {
+            e.put(RIFT_HERALD.get(), com.example.riftlord.herald.RiftHerald.attributes().build());
+            e.put(RIFT_WOLF.get(), RiftWolf.createAttributes().build());
+            e.put(RIFT_ECHO.get(), RiftEchoEntity.createAttributes().build());
+            e.put(RIFT_MAGE.get(), RiftMobs.RiftMage.createAttributes().build());
+            e.put(RIFT_EXECUTIONER.get(), RiftMobs.RiftExecutioner.createAttributes().build());
+            e.put(RIFT_SENTINEL.get(), RiftMobs.RiftSentinel.createAttributes().build());
+            e.put(FALLEN_BLADE.get(), RiftMobs.FallenBlade.createAttributes().build());
+            e.put(RIFT_STALKER.get(), RiftMobs.RiftStalker.createAttributes().build());
+            e.put(DEVOURER.get(), Devourer.createAttributes().build());
+        });
+        TABS.register(bus);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.RegisterCommandsEvent e) ->
+                RiftlordDiagnostics.register(e));
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
+            if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer player
+                    && player.tickCount % 20 == 0
+                    && player.getVehicle() instanceof RiftWolf wolf) {
+                RiftlordDiagnostics.event("WOLF_RIDE",
+                        "player=" + player.getGameProfile().getName()
+                                + " wolfId=" + wolf.getId()
+                                + " wolfPos=" + wolf.blockPosition()
+                                + " onGround=" + wolf.onGround()
+                                + " velocity=" + wolf.getDeltaMovement()
+                                + " passengers=" + wolf.getPassengers().size());
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) ->
+                RiftlordDiagnostics.event("PLAYER_LOGIN", RiftlordDiagnostics.describe(e.getEntity())));
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) ->
+                RiftlordDiagnostics.event("PLAYER_LOGOUT", RiftlordDiagnostics.describe(e.getEntity())));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Pre e) ->
+                RiftlordDiagnostics.tickStart());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) ->
+                RiftlordDiagnostics.tickEnd(e.getServer()));
+        bus.addListener((RegisterPayloadHandlersEvent e) -> {
+            var net = e.registrar("1");
+            net.playToClient(RiftIntroPayload.TYPE, RiftIntroPayload.CODEC,
+                    (payload, ctx) -> RiftIntroClient.accept(payload));
+            net.playToServer(AbyssalAbilityPayload.TYPE, AbyssalAbilityPayload.CODEC, (payload, ctx) -> {
+                RiftlordDiagnostics.event("ABYSSAL_ABILITY_PAYLOAD",
+                        RiftlordDiagnostics.describe(ctx.player()) + " action=" + payload.action()
+                                + " portalEntityId=" + payload.portalEntityId());
+                AbyssalAbilityManager.handle(ctx.player(), payload.action(), payload.portalEntityId());
+            });
+            net.playToServer(UsePayload.TYPE, UsePayload.CODEC, (payload, ctx) -> {
+                RiftlordDiagnostics.event("ABILITY_PAYLOAD",
+                        RiftlordDiagnostics.describe(ctx.player()) + " ability=" + payload.ability());
+                Abilities.use(ctx.player(), payload.ability());
+            });
+            net.playToClient(WorldSlashCooldownPayload.TYPE, WorldSlashCooldownPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> Client.worldSlashCooldown(payload)));
+            net.playToServer(RiftWolfJumpPayload.TYPE, RiftWolfJumpPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> RiftWolf.handleJumpRequest(ctx.player(), payload.press())));
+            net.playToClient(FxPayload.TYPE, FxPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> SlashFx.add(payload)));
+            net.playToClient(StormFxPayload.TYPE, StormFxPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> StormClient.accept(payload)));
+            net.playToClient(PhasePayload.TYPE, PhasePayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> PhaseClient.accept(payload)));
+
+            net.playToClient(ScytheRiftPayload.TYPE, ScytheRiftPayload.CODEC, (payload, ctx) -> ScytheRiftClient.accept(payload));
+            net.playToClient(PosePayload.TYPE, PosePayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> Client.abilityPose(payload)));
+            net.playToClient(MeleeSlashPayload.TYPE, MeleeSlashPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> MeleeSlashFx.add(payload)));
+            net.playToClient(DomainFxPayload.TYPE, DomainFxPayload.CODEC,
+                    (payload, ctx) -> ctx.enqueueWork(() -> Client.domainFx(payload)));
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
+            Abilities.tick(e.getEntity());
+            AbyssalAbilityManager.tick(e.getEntity());
+            SpatialInstability.tick(e.getEntity());
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            Abilities.forget(e.getEntity());
+            AbyssalAbilityManager.forget(e.getEntity());
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
+            RiftIntro.onLogin(e.getEntity());
+            Abilities.syncWorldSlashCooldown(e.getEntity());
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> RiftIntro.tick(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> RiftIntro.onLogout(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingFallEvent e) -> RiftIntro.cancelFall(e));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post e) -> {
+            Abilities.serverTick(e.getServer());
+            RiftWolfSummoning.serverTick(e.getServer());
+            RiftArenaManager.serverTick(e.getServer());
+            SpatialInstability.tickHerald(e.getServer().overworld());
+        });
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel() instanceof ServerLevel level) {
+                Abilities.clearLevel(level);
+                AbyssalAbilityManager.clearLevel(level);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
+            Abilities.clearAllDomains();
+            AbyssalAbilityManager.clearAll();
+        });
+        // восстановить блоки, если прошлый запуск закончился вылетом
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) ->
+                e.getServer().getAllLevels().forEach(level -> Journal.of(level).restoreAll(level)));
+        Phase.init();
+        Abilities.init();
+        AbyssalAbilityManager.init();
+        RiftArenaManager.init();
+        RiftKunaiManager.init();
+        RiftStalkerManager.init();
+        if (FMLEnvironment.dist.isClient()) Client.init(bus);
+    }
+}
+
+## Source: Client.java
+
+### java/com/example/riftlord/Client.java (44551 bytes)
+
+package com.example.riftlord;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.HashMap;
+import java.util.Map;
+
+final class Client {
+    private record DomainAnimation(long startTick, Vec3 center) {}
+    private record AbilityAnimation(int animation, long startTick) {}
+    private static final Map<Integer, AbilityAnimation> ABILITY_ANIMATIONS = new HashMap<>();
+    private record ActiveDomain(Vec3 center, ResourceLocation dimension, long lastSeenTick, long since, int remainingTicks, boolean collapsing) {}
+    private static final Map<Integer, DomainAnimation> DOMAIN_ANIMATIONS = new HashMap<>();
+    private static final Map<Integer, ActiveDomain> ACTIVE_DOMAINS = new HashMap<>();
+    static void abilityPose(PosePayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        ABILITY_ANIMATIONS.put(payload.entityId(), new AbilityAnimation(payload.animation(), payload.serverTick()));
+    }
+
+    private static float abilityTick(int entityId, double partial) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return -1.0f;
+        AbilityAnimation animation = ABILITY_ANIMATIONS.get(entityId);
+        if (animation == null) return -1.0f;
+        return (float) (mc.level.getGameTime() - animation.startTick()) + (float) partial;
+    }
+
+    static void domainFx(DomainFxPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        Vec3 center = new Vec3(payload.centerX(), payload.centerY(), payload.centerZ());
+        switch (payload.action()) {
+            case 0 -> DOMAIN_ANIMATIONS.put(payload.entityId(), new DomainAnimation(payload.serverTick(), center));
+            case 1 -> DOMAIN_ANIMATIONS.remove(payload.entityId());
+            case 2 -> {
+                DOMAIN_ANIMATIONS.remove(payload.entityId());
+                ActiveDomain old = ACTIVE_DOMAINS.get(payload.entityId());
+                ACTIVE_DOMAINS.put(payload.entityId(), new ActiveDomain(center, mc.level.dimension().location(),
+                        mc.level.getGameTime(), old == null ? mc.level.getGameTime() : old.since(),
+                        payload.remainingTicks(), false));
+            }
+            case 3 -> {
+                DOMAIN_ANIMATIONS.remove(payload.entityId());
+                ACTIVE_DOMAINS.remove(payload.entityId());
+            }
+            case 4 -> {
+                ActiveDomain old = ACTIVE_DOMAINS.get(payload.entityId());
+                if (old != null) {
+                    ACTIVE_DOMAINS.put(payload.entityId(), new ActiveDomain(old.center(), old.dimension(),
+                            mc.level.getGameTime(), old.since(), 0, true));
+                }
+            }
+            default -> { }
+        }
+    }
+
+    /** Deep black-crimson fog while the camera is inside a synchronized arena. */
+    private static void darkenDomainFog(ViewportEvent.ComputeFogColor event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return;
+        Vec3 cameraPosition = event.getCamera().getPosition();
+        for (ActiveDomain active : ACTIVE_DOMAINS.values()) {
+            if (active.dimension().equals(mc.level.dimension().location())
+                    && mc.level.getGameTime() - active.lastSeenTick() <= 80L
+                    && cameraPosition.distanceToSqr(active.center())
+                    <= CrimsonDimension.RADIUS * CrimsonDimension.RADIUS) {
+                event.setRed(event.getRed() * 0.12f + 0.055f);
+                event.setGreen(event.getGreen() * 0.035f + 0.002f);
+                event.setBlue(event.getBlue() * 0.035f + 0.004f);
+                return;
+            }
+        }
+    }
+
+    private static float animationTickForLocalPlayer(double partialTick) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return -1.0f;
+        DomainAnimation animation = DOMAIN_ANIMATIONS.get(mc.player.getId());
+        if (animation == null) return -1.0f;
+        return (float) (mc.level.getGameTime() - animation.startTick()) + (float) partialTick;
+    }
+
+    private static void animateCamera(ViewportEvent.ComputeCameraAngles event) {
+        if (RiftIntroClient.overrideCamera(event)) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null) {
+            float since = mc.level.getGameTime() - releaseTick + (float) event.getPartialTick();
+            if (since < 10) {
+                float kick = (1 - since / 10) * (float) Math.sin(since * 2.6);
+                event.setRoll(event.getRoll() + kick * 2.5f);
+                event.setPitch(event.getPitch() - (1 - since / 10) * 3f);
+            }
+        }
+        float phaseTick = abilityTick(mc.player == null ? -1 : mc.player.getId(), event.getPartialTick());
+        AbilityAnimation localAnimation = mc.player == null ? null : ABILITY_ANIMATIONS.get(mc.player.getId());
+        if (localAnimation != null && localAnimation.animation() == 9 && phaseTick >= 0.0f && phaseTick < 42.0f) {
+            float gather = smooth(phaseTick / 25.0f);
+            float blast = smooth((phaseTick - 24.0f) / 2.2f)
+                    * (1.0f - smooth((phaseTick - 30.0f) / 11.0f));
+            float tremor = (float) Math.sin((phaseTick - 26.0f) * 3.4f) * blast;
+            event.setPitch(event.getPitch() - 1.5f * gather + 3.4f * blast + tremor * 0.8f);
+            event.setYaw(event.getYaw() + (float) Math.sin(phaseTick * 0.24f) * 1.2f * blast);
+            event.setRoll(event.getRoll() + (float) Math.cos((phaseTick - 26.0f) * 2.7f) * 1.7f * blast);
+        }
+        if (mc.options.getCameraType().isFirstPerson()) return;
+        if (localAnimation != null && phaseTick >= 0) {
+            if (localAnimation.animation() == 7 && phaseTick < 120.0f) {
+                // Staff cutscene: gather, raise the relic, follow the sky tear, then hit the reveal.
+                float gather = smooth(phaseTick / 24.0f);
+                float raise = smooth((phaseTick - 18.0f) / 42.0f);
+                float reveal = smooth((phaseTick - 58.0f) / 34.0f);
+                float seal = smooth((phaseTick - 104.0f) / 16.0f);
+                float orbit = (float) Math.sin(phaseTick * 0.035f) * (1.0f + 2.0f * reveal);
+                event.setYaw(event.getYaw() + orbit + 4.5f * reveal * (1.0f - seal));
+                event.setPitch(event.getPitch() - 2.5f * gather - 11.0f * raise
+                        + 4.0f * seal + 1.2f * (float) Math.sin(phaseTick * 0.55f) * reveal);
+                event.setRoll(event.getRoll() + 1.6f * (float) Math.sin(phaseTick * 0.75f) * reveal
+                        + 2.2f * (float) Math.sin((phaseTick - 112.0f) * 1.4f) * (1.0f - seal));
+            } else if (phaseTick < 15.0f) {
+                float p = smooth(phaseTick / 15.0f);
+                if (localAnimation.animation() == 5) {
+                    event.setPitch(event.getPitch() - 2.5f * p);
+                    event.setYaw(event.getYaw() + 1.8f * (float) Math.sin(p * Math.PI));
+                    event.setRoll(event.getRoll() + 0.6f * (float) Math.sin(p * Math.PI));
+                } else if (localAnimation.animation() == 6) {
+                    event.setPitch(event.getPitch() + 2.0f * p);
+                    event.setRoll(event.getRoll() - 0.7f * (float) Math.sin(p * Math.PI));
+                }
+            }
+        }
+        float tick = animationTickForLocalPlayer(event.getPartialTick());
+        if (tick < 0.0f || tick >= 120.0f) return;
+
+        // Cinematic camera language inspired by God Wand's cutscene presentation:
+        // a slow push-in, a small orbit during the reveal, then a short sealing impact.
+        float gather = smooth(tick / 28.0f);
+        float reveal = smooth((tick - 28.0f) / 30.0f);
+        float rise = smooth((tick - 58.0f) / 34.0f);
+        float seal = smooth((tick - 92.0f) / 22.0f);
+        float impact = smooth((tick - 114.0f) / 6.0f);
+
+        // A slow shoulder-level orbit, then a decisive upward tilt as the crimson shell opens.
+        float orbit = (float) Math.sin(tick * 0.032f) * (0.8f + reveal * 2.4f);
+        event.setYaw(event.getYaw() + orbit + 3.8f * reveal * (1.0f - seal));
+        event.setPitch(event.getPitch() - 1.8f * gather - 4.8f * rise
+                + 1.4f * seal + (float) Math.cos(tick * 1.65f) * 1.1f * impact);
+        event.setRoll(event.getRoll() + (float) Math.sin(tick * 2.1f) * 0.9f * impact);
+    }
+
+    private static void zoomCamera(ViewportEvent.ComputeFov event) {
+        Minecraft mc = Minecraft.getInstance();
+        float phaseTick = mc.player == null ? -1.0f : abilityTick(mc.player.getId(), event.getPartialTick());
+        AbilityAnimation localAnimation = mc.player == null ? null : ABILITY_ANIMATIONS.get(mc.player.getId());
+        if (localAnimation != null && localAnimation.animation() == 9 && phaseTick >= 0.0f && phaseTick < 42.0f) {
+            float gather = smooth(phaseTick / 25.0f);
+            float blast = smooth((phaseTick - 24.0f) / 2.2f)
+                    * (1.0f - smooth((phaseTick - 30.0f) / 11.0f));
+            event.setFOV(event.getFOV() * (1.0f - 0.10f * gather + 0.055f * blast));
+        }
+        if (mc.options.getCameraType().isFirstPerson()) return;
+        if (localAnimation != null && phaseTick >= 0 && phaseTick < 15
+                && (localAnimation.animation() == 5 || localAnimation.animation() == 6)) {
+            float amount = (float) Math.sin(Math.PI * phaseTick / 15.0f);
+            event.setFOV(event.getFOV() * (1.0 - 0.035 * amount));
+        }
+        if (localAnimation != null && localAnimation.animation() == 7
+                && phaseTick >= 0.0f && phaseTick < 120.0f) {
+            float gather = smooth(phaseTick / 22.0f);
+            float reveal = smooth((phaseTick - 44.0f) / 44.0f);
+            float fade = 1.0f - smooth((phaseTick - 108.0f) / 12.0f);
+            event.setFOV(event.getFOV() * (1.0 - 0.13 * gather * reveal * fade));
+            return;
+        }
+        float tick = animationTickForLocalPlayer(event.getPartialTick());
+        if (tick < 0.0f || tick >= 120.0f) return;
+        float approach = smooth(tick / 30.0f);
+        float release = 1.0f - smooth((tick - 92.0f) / 28.0f);
+        float amount = Math.min(approach, release);
+        event.setFOV(event.getFOV() * (1.0 - 0.09 * amount));
+    }
+
+    private static float smooth(float value) {
+        float x = Math.max(0.0f, Math.min(1.0f, value));
+        return x * x * (3.0f - 2.0f * x);
+    }
+
+    private static long releaseTick = -100;
+
+    static boolean hasDomains() { return !DOMAIN_ANIMATIONS.isEmpty() || !ACTIVE_DOMAINS.isEmpty(); }
+
+    static void drawDomains(org.joml.Matrix4f m, float partial) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        long now = level.getGameTime();
+        DOMAIN_ANIMATIONS.values().forEach(a -> DomainRender.draw(m, a.center(), now - a.startTick() + partial));
+        // +80: активная территория продолжает анимацию с конца раскрытия
+        ACTIVE_DOMAINS.values().forEach(a -> DomainRender.draw(m, a.center(), now - a.since() + 80 + partial));
+    }
+
+    private static boolean applyAbilityPose(PlayerModel<?> model, Player player, float partial) {
+        AbilityAnimation animation = ABILITY_ANIMATIONS.get(player.getId());
+        if (animation == null) return false;
+        float age = abilityTick(player.getId(), partial);
+        int duration = switch (animation.animation()) {
+            case 0 -> 6;   // обычный удар кулаком
+            case 1 -> 10;  // разрез
+            case 2 -> 14;  // двойной разрез
+            case 3 -> 30;  // мировой разрез
+            case 5, 6 -> 15; // вход/выход из Изнанки
+            case 7 -> 120; // призыв Алого Разлома посохом
+            case 8 -> 14; // charged scythe air slash
+            case 9 -> 42;  // пространственный Коллапс: замах, удар и отдача
+            default -> 0;
+        };
+        if (duration == 0) return false;
+        if (age >= duration || age < -1) {
+            ABILITY_ANIMATIONS.remove(player.getId());
+            return false;
+        }
+        float t = Math.max(0.0f, Math.min(1.0f, age / duration));
+        float wind, hit, recover;
+        switch (animation.animation()) {
+            case 0 -> {
+                wind = smooth(t / 0.22f);
+                hit = smooth((t - 0.18f) / 0.28f);
+                recover = smooth((t - 0.48f) / 0.52f);
+                model.rightArm.xRot = -0.25f - 0.95f * wind + 2.45f * hit - 1.25f * recover;
+                model.rightArm.zRot = -0.22f + 0.48f * hit;
+                model.leftArm.xRot = -0.18f;
+                model.body.yRot = -0.20f * hit;
+                model.body.xRot = -0.10f * hit;
+                model.head.yRot += -0.08f * hit;
+            }
+            case 1 -> {
+                wind = smooth(t / 0.34f);
+                hit = smooth((t - 0.28f) / 0.34f);
+                recover = smooth((t - 0.62f) / 0.38f);
+                model.rightArm.xRot = -0.65f - 1.65f * wind + 2.15f * hit - 0.35f * recover;
+                model.rightArm.yRot = -0.10f - 0.50f * hit;
+                model.rightArm.zRot = 0.32f - 0.90f * hit + 0.22f * recover;
+                model.leftArm.xRot = -0.35f - 0.42f * hit;
+                model.body.yRot = -0.48f * wind + 0.85f * hit - 0.20f * recover;
+                model.body.xRot = -0.08f + 0.12f * hit;
+                model.head.yRot += 0.14f * hit;
+            }
+            case 2 -> {
+                float first = smooth(t / 0.42f);
+                float second = smooth((t - 0.42f) / 0.42f);
+                float settle = smooth((t - 0.82f) / 0.18f);
+                model.rightArm.xRot = -0.35f - 1.9f * first + 2.45f * second - 0.25f * settle;
+                model.leftArm.xRot = -0.25f - 0.35f * first - 1.95f * second + 1.15f * settle;
+                model.rightArm.zRot = 0.25f - 0.75f * first;
+                model.leftArm.zRot = -0.18f + 0.85f * second;
+                model.body.yRot = -0.45f * first + 0.90f * second - 0.22f * settle;
+                model.body.xRot = 0.10f * (first + second);
+            }
+            case 3 -> {
+                float gather = smooth(t / 0.35f);
+                float release = smooth((t - 0.34f) / 0.24f);
+                float recoil = smooth((t - 0.64f) / 0.36f);
+                model.rightArm.xRot = -0.25f - 2.15f * gather + 2.55f * release - 0.25f * recoil;
+                model.leftArm.xRot = -0.25f - 2.05f * gather + 2.35f * release - 0.20f * recoil;
+                model.rightArm.zRot = 0.35f - 0.58f * release;
+                model.leftArm.zRot = -0.35f + 0.58f * release;
+                model.body.xRot = -0.18f * gather + 0.30f * release - 0.08f * recoil;
+                model.body.yRot = 0.12f * (float) Math.sin(t * Math.PI * 2.0);
+                model.head.xRot -= 0.12f * gather;
+                model.rightLeg.xRot = -0.08f * release;
+                model.leftLeg.xRot = 0.08f * release;
+            }
+            case 5 -> {
+                float raise = smooth(t / 0.48f);
+                float spread = smooth((t - 0.42f) / 0.58f);
+                model.rightArm.xRot = -0.15f - 2.15f * raise + 0.45f * spread;
+                model.leftArm.xRot = -0.15f - 2.15f * raise + 0.45f * spread;
+                model.rightArm.zRot = -0.22f - 0.58f * spread;
+                model.leftArm.zRot = 0.22f + 0.58f * spread;
+                model.body.xRot = -0.14f * raise + 0.12f * spread;
+                model.head.xRot = -0.10f * raise;
+                model.rightLeg.xRot = 0.08f * spread;
+                model.leftLeg.xRot = 0.08f * spread;
+            }
+            case 6 -> {
+                float drawIn = smooth(t / 0.42f);
+                float returnOut = smooth((t - 0.40f) / 0.60f);
+                model.rightArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.leftArm.xRot = -1.95f + 0.70f * drawIn + 1.10f * returnOut;
+                model.rightArm.zRot = -0.72f + 0.48f * returnOut;
+                model.leftArm.zRot = 0.72f - 0.48f * returnOut;
+                model.body.xRot = 0.18f * drawIn - 0.16f * returnOut;
+                model.head.xRot = 0.12f * drawIn - 0.12f * returnOut;
+            }
+            case 7 -> {
+                // The right hand keeps the staff upright while the left hand channels the rift.
+                float staffTime = age;
+                float gather = smooth(staffTime / 24.0f);
+                float raise = smooth((staffTime - 18.0f) / 42.0f);
+                float release = smooth((staffTime - 58.0f) / 34.0f);
+                float seal = smooth((staffTime - 104.0f) / 16.0f);
+                if (staffTime < 24.0f) {
+                    model.rightArm.xRot = -0.75f - 1.35f * gather;
+                    model.rightArm.yRot = -0.12f;
+                    model.rightArm.zRot = 0.28f * gather;
+                    model.leftArm.xRot = -0.45f - 0.8f * gather;
+                    model.leftArm.zRot = -0.25f * gather;
+                    model.body.xRot = -0.08f * gather;
+                } else {
+                    model.rightArm.xRot = -2.10f - 0.55f * raise + 0.60f * seal;
+                    model.rightArm.yRot = -0.12f + 0.16f * release;
+                    model.rightArm.zRot = 0.28f + 0.18f * release;
+                    model.leftArm.xRot = -1.25f - 0.85f * raise + 0.85f * seal;
+                    model.leftArm.yRot = 0.28f + 0.50f * release;
+                    model.leftArm.zRot = -0.35f - 0.35f * release + 0.35f * seal;
+                    model.body.xRot = -0.08f - 0.20f * raise + 0.20f * seal;
+                    model.body.yRot = 0.08f * (float) Math.sin(staffTime * 0.08f) * release;
+                    model.head.xRot = -0.10f - 0.16f * raise + 0.16f * seal;
+                }
+            }
+            case 9 -> {
+                float gather = smooth(t / 0.62f);
+                float release = smooth((t - 0.60f) / 0.10f);
+                float recoil = smooth((t - 0.73f) / 0.27f);
+                model.rightArm.xRot = -0.30f - 1.72f * gather + 2.65f * release - 0.55f * recoil;
+                model.leftArm.xRot = -0.30f - 1.58f * gather + 2.42f * release - 0.48f * recoil;
+                model.rightArm.zRot = 0.28f - 0.52f * gather - 0.25f * release;
+                model.leftArm.zRot = -0.28f + 0.52f * gather + 0.25f * release;
+                model.body.xRot = -0.16f * gather + 0.42f * release - 0.15f * recoil;
+                model.body.yRot = 0.08f * (float) Math.sin(t * Math.PI * 2.0) * gather;
+                model.head.xRot = -0.14f * gather + 0.19f * release - 0.05f * recoil;
+                model.rightLeg.xRot = -0.08f * release;
+                model.leftLeg.xRot = -0.08f * release;
+            }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /** Замах при зарядке и синхронизированные позы способностей для всех видимых игроков. */
+    static void pose(PlayerModel<?> model, Player player, float partial) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        if (player == mc.player) {
+            float since = mc.level.getGameTime() - releaseTick + partial;
+            if (held > 0 && held <= CHARGE) {
+                float p = smooth(held / (float) CHARGE);
+                model.rightArm.xRot = -2.9f * p;
+                model.rightArm.zRot = 0.35f * p;
+                model.body.yRot = 0.35f * p;
+            } else if (since < 10) {
+                float p = smooth(since / 4f);
+                model.rightArm.xRot = -2.9f + 2.5f * p;
+                model.rightArm.zRot = 0.35f - 0.8f * p;
+                model.body.yRot = 0.35f - 0.75f * p;
+            }
+        }
+        if (applyAbilityPose(model, player, partial)) {
+            model.hat.copyFrom(model.head);
+            model.jacket.copyFrom(model.body);
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
+            model.rightPants.copyFrom(model.rightLeg);
+            model.leftPants.copyFrom(model.leftLeg);
+            return;
+        }
+        DomainAnimation animation = DOMAIN_ANIMATIONS.get(player.getId());
+        if (animation == null) return;
+        float tick = (float) (mc.level.getGameTime() - animation.startTick()) + partial;
+        if (tick >= 120.0f) return;
+
+        float rightX, leftX, rightY, leftY, rightZ, leftZ;
+        float bodyX = 0.0f, bodyY = 0.0f, headX = 0.0f;
+        float rightLegX = 0.0f, leftLegX = 0.0f;
+
+        if (tick < 25.0f) {
+            // I — gather: arms curl upward as the energy condenses above the hands.
+            float p = smooth(tick / 25.0f);
+            rightX = leftX = -2.18f - 0.20f * p;
+            rightY = -0.18f;
+            leftY = 0.18f;
+            rightZ = 0.18f + 0.12f * p;
+            leftZ = -0.18f - 0.12f * p;
+            bodyX = -0.10f * p;
+            headX = -0.12f * p;
+            rightLegX = 0.04f * p;
+            leftLegX = 0.04f * p;
+        } else if (tick < 55.0f) {
+            // II — rupture: the arms sweep wide while the ground ring expands.
+            float p = smooth((tick - 25.0f) / 30.0f);
+            rightX = leftX = -2.38f + 0.78f * p;
+            rightY = -0.18f - 0.42f * p;
+            leftY = 0.18f + 0.42f * p;
+            rightZ = 0.30f - 0.92f * p;
+            leftZ = -0.30f + 0.92f * p;
+            bodyX = -0.10f + 0.20f * p;
+            bodyY = 0.10f * p;
+            headX = -0.12f + 0.06f * p;
+            rightLegX = -0.10f * p;
+            leftLegX = 0.10f * p;
+        } else if (tick < 90.0f) {
+            // III — rise: both arms lift as the shell, islands and pillars emerge.
+            float p = smooth((tick - 55.0f) / 35.0f);
+            rightX = leftX = -1.60f - 1.18f * p;
+            rightY = -0.60f + 0.32f * p;
+            leftY = 0.60f - 0.32f * p;
+            rightZ = -0.62f + 0.46f * p;
+            leftZ = 0.62f - 0.46f * p;
+            bodyX = 0.10f - 0.28f * p;
+            bodyY = 0.06f * (1.0f - p);
+            headX = -0.06f - 0.24f * p;
+            rightLegX = -0.08f * (1.0f - p);
+            leftLegX = 0.08f * (1.0f - p);
+        } else {
+            // IV — seal: hands draw together, the torso snaps forward, and the camera hits.
+            float p = smooth((tick - 90.0f) / 30.0f);
+            rightX = leftX = -2.78f + 0.30f * p;
+            rightY = -0.28f + 0.18f * p;
+            leftY = 0.28f - 0.18f * p;
+            rightZ = -0.16f * (1.0f - p);
+            leftZ = 0.16f * (1.0f - p);
+            bodyX = -0.18f + 0.30f * p;
+            bodyY = 0.0f;
+            headX = -0.30f + 0.28f * p;
+            rightLegX = 0.12f * (1.0f - p);
+            leftLegX = 0.12f * (1.0f - p);
+        }
+
+        model.rightArm.xRot = rightX;
+        model.leftArm.xRot = leftX;
+        model.rightArm.yRot = rightY;
+        model.leftArm.yRot = leftY;
+        model.rightArm.zRot = rightZ;
+        model.leftArm.zRot = leftZ;
+        model.body.xRot = bodyX;
+        model.body.yRot = bodyY;
+        model.head.xRot = headX;
+        model.rightLeg.xRot = rightLegX;
+        model.leftLeg.xRot = leftLegX;
+    }
+
+    private static final KeyMapping[] KEYS = {
+            key("rift_ability", InputConstants.KEY_R), key("double", InputConstants.KEY_G),
+            key("world", InputConstants.KEY_V), key("domain", InputConstants.KEY_B),
+            key("phase", InputConstants.KEY_H), key("chain", InputConstants.KEY_J)};
+
+    private static KeyMapping key(String name, int code) {
+        return new KeyMapping("key.riftlord." + name, code, "key.categories.riftlord");
+    }
+
+    private static final String[] NAMES = {"slash", "double", "world", "domain", "phase", "chain"};
+    private static final KeyMapping ABYSSAL_KEY = key("abyssal", InputConstants.KEY_K);
+    private static final KeyMapping ABYSSAL_ECHO_KEY = KEYS[0];
+    private static final KeyMapping ABYSSAL_COLLAPSE_KEY = key("collapse", InputConstants.KEY_C);
+
+    // Компактный список способностей в левом нижнем углу (мелкий шрифт, короткие названия)
+    private static final float HUD_SCALE = 0.55f;
+
+    private static void hud(GuiGraphics g, DeltaTracker delta) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.options.hideGui) return;
+        boolean riftSet = Abilities.fullSet(mc.player);
+        boolean abyssalSet = AbyssalAbilityManager.fullSet(mc.player);
+        if (!riftSet && !abyssalSet) return;
+        int lineHeight = 8;
+        int total = (riftSet ? KEYS.length * lineHeight : 0) + (abyssalSet ? 32 : 0);
+        g.pose().pushPose();
+        g.pose().scale(HUD_SCALE, HUD_SCALE, 1f);
+        int baseY = (int) (g.guiHeight() / HUD_SCALE) - total - 2;
+        int row = 0;
+        if (riftSet) for (int i = 0; i < KEYS.length; i++) {
+            Component line = Component.empty().append(KEYS[i].getTranslatedKeyMessage())
+                    .append(" ").append(Component.translatable("hud.riftlord." + NAMES[i]));
+            g.drawString(mc.font, line, 2, baseY + row++ * lineHeight, 0xFFFFB040, true);
+        }
+        if (abyssalSet) {
+            g.drawString(mc.font, ABYSSAL_KEY.getTranslatedKeyMessage().copy().append(" Изнанка"),
+                    2, baseY + row++ * lineHeight, 0xFFB88CFF, true);
+            g.drawString(mc.font, ABYSSAL_ECHO_KEY.getTranslatedKeyMessage().copy().append(" Эхо разлома"),
+                    2, baseY + row++ * lineHeight, 0xFFFF7188, true);
+            g.drawString(mc.font, ABYSSAL_COLLAPSE_KEY.getTranslatedKeyMessage().copy().append(" Коллапс"),
+                    2, baseY + row++ * lineHeight, 0xFFFF5368, true);
+            g.drawString(mc.font, Component.literal("ПКМ Выбрать разлом (только в Изнанке)"),
+                    2, baseY + row * lineHeight, 0xFFB88CFF, true);
+        }
+        g.pose().popPose();
+        ActiveDomain own = ACTIVE_DOMAINS.get(mc.player.getId());
+        if (own != null && !own.collapsing()) {
+            int left = (int) Math.max(0, own.remainingTicks()
+                    - (mc.level.getGameTime() - own.lastSeenTick()));
+            if (left > 0) {
+                int width = Math.max(0, Math.min(100, left / 12));
+                int x = g.guiWidth() / 2 - 50;
+                g.fill(x, 8, x + 100, 12, 0xAA000000);
+                g.fill(x, 8, x + width, 12, 0xFFD01830);
+                g.drawCenteredString(mc.font, Integer.toString((left + 19) / 20) + "с",
+                        g.guiWidth() / 2, 14, 0xFFFF657E);
+            }
+        }
+    
+        if (held > 0) {
+            int charge = Math.min(CHARGE, held);
+            int centerX = g.guiWidth() / 2;
+            int panelX = centerX - 85;
+            int panelY = g.guiHeight() - 58;
+            g.fill(panelX, panelY, panelX + 170, panelY + 34, 0xC80A050B);
+            g.fill(panelX, panelY, panelX + 170, panelY + 1, 0xFF8D1830);
+            g.fill(panelX, panelY + 33, panelX + 170, panelY + 34, 0xFF501020);
+            g.drawCenteredString(mc.font, Component.literal("МИРОВОЙ СЛЭШ"),
+                    centerX, panelY + 3, 0xFFFF7188);
+
+            int filled = charge * 20 / CHARGE;
+            int barX = panelX + 6;
+            int barY = panelY + 14;
+            for (int i = 0; i < 20; i++) {
+                int x = barX + i * 8;
+                int color = i < filled ? 0xFFED294B : 0xFF35111D;
+                if (i == filled - 1 && charge == CHARGE && mc.player.tickCount % 10 < 5) {
+                    color = 0xFFFFA0B0;
+                }
+                g.fill(x, barY, x + 7, barY + 6, color);
+                if (i < filled) g.fill(x, barY, x + 7, barY + 1, 0xFFFF8496);
+            }
+            String status = charge == CHARGE ? "ГОТОВО" : (charge * 100 / CHARGE) + "%";
+            g.drawCenteredString(mc.font, Component.literal(status),
+                    centerX, panelY + 23, charge == CHARGE ? 0xFFFFA0B0 : 0xFFD95A70);
+        }
+        int cooldownRemaining = worldSlashCooldownRemaining();
+        if (worldSlashCooldownPrompt && cooldownRemaining > 0) {
+            int centerX = g.guiWidth() / 2;
+            int panelX = centerX - 85;
+            int panelY = g.guiHeight() - 58;
+            g.fill(panelX, panelY, panelX + 170, panelY + 34, 0xC80A050B);
+            g.fill(panelX, panelY, panelX + 170, panelY + 1, 0xFF8D1830);
+            g.drawCenteredString(mc.font, Component.literal("МИРОВОЙ СЛЭШ"),
+                    centerX, panelY + 5, 0xFFFF7188);
+            g.drawCenteredString(mc.font, Component.literal("ПЕРЕЗАРЯДКА: "
+                    + ((cooldownRemaining + 19) / 20) + " с"),
+                    centerX, panelY + 19, 0xFFD95A70);
+        }
+}
+
+    /**
+     * Picks the closest owned Abyssal rift along the player's view ray.
+     * This deliberately ignores the global hitResult, which may point at the
+     * trapped mob instead of one of the portals surrounding it.
+     */
+    private static RiftWolfRift getAimedAbyssalPortal(Minecraft mc) {
+        if (mc.player == null || mc.level == null) return null;
+        Vec3 from = mc.player.getEyePosition();
+        Vec3 direction = mc.player.getLookAngle().normalize();
+        Vec3 to = from.add(direction.scale(96.0));
+        net.minecraft.world.phys.BlockHitResult blockHit = mc.level.clip(
+                new net.minecraft.world.level.ClipContext(from, to,
+                        net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, mc.player));
+        double maxDistance = blockHit.getType() == net.minecraft.world.phys.HitResult.Type.MISS
+                ? from.distanceToSqr(to) : from.distanceToSqr(blockHit.getLocation()) + 0.04;
+        net.minecraft.world.phys.AABB search = mc.player.getBoundingBox()
+                .expandTowards(direction.scale(96.0)).inflate(3.0, 3.0, 3.0);
+        RiftWolfRift best = null;
+        double bestDistance = maxDistance;
+        for (RiftWolfRift portal : mc.level.getEntitiesOfClass(RiftWolfRift.class, search,
+                entity -> entity.isAlive()
+                        && entity.getVisualType() == RiftWolfRift.TYPE_ABYSSAL
+                        && entity.getAbyssalOwner() == mc.player.getId())) {
+            var intersection = portal.getBoundingBox().inflate(0.90, 0.90, 0.90).clip(from, to);
+            if (intersection.isEmpty()) continue;
+            double distance = from.distanceToSqr(intersection.get());
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = portal;
+            }
+        }
+        return best;
+    }
+
+    private static final int CHARGE = 30; // 1,5 секунды
+    private static int held;
+    private static long worldSlashCooldownUntil;
+    private static boolean worldSlashCooldownPrompt;
+    private static boolean wolfJumpKeyWasDown;
+
+    static void worldSlashCooldown(WorldSlashCooldownPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        held = 0;
+        long remaining = Math.max(0L, payload.remainingTicks());
+        worldSlashCooldownUntil = mc.level == null ? 0L : mc.level.getGameTime() + remaining;
+        worldSlashCooldownPrompt = remaining > 0L && KEYS[2].isDown();
+    }
+
+    private static int worldSlashCooldownRemaining() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return 0;
+        return (int) Math.max(0L, worldSlashCooldownUntil - mc.level.getGameTime());
+    }
+
+    private static void wolfJumpInput() {
+        Minecraft mc = Minecraft.getInstance();
+        boolean mountedOnRiftWolf = mc.player != null && mc.player.getVehicle() instanceof RiftWolf;
+        boolean jumpDown = mountedOnRiftWolf && mc.options.keyJump.isDown();
+        if (jumpDown && !wolfJumpKeyWasDown && mc.player.getVehicle() instanceof RiftWolf wolf) {
+            int kind = wolf.performRiderJump(mc.player);
+            if (kind > 0) PacketDistributor.sendToServer(new RiftWolfJumpPayload(kind));
+        }
+        wolfJumpKeyWasDown = jumpDown;
+    }
+
+    private static void charge() {
+        Minecraft mc = Minecraft.getInstance();
+        var player = mc.player;
+        if (player == null || !Abilities.fullSet(player)) {
+            held = 0;
+            worldSlashCooldownPrompt = false;
+            return;
+        }
+        if (!KEYS[2].isDown()) {
+            held = 0;
+            worldSlashCooldownPrompt = false;
+            return;
+        }
+        int cooldownRemaining = worldSlashCooldownRemaining();
+        if (cooldownRemaining > 0) {
+            held = 0;
+            worldSlashCooldownPrompt = true;
+            return;
+        }
+        worldSlashCooldownPrompt = false;
+        if (held > CHARGE) return; // чтобы повторить, отпустите кнопку
+        held++;
+        // Нарастающее красно-чёрное кольцо энергии вокруг руки во время зарядки.
+        var level = player.level();
+        var eye = player.getEyePosition();
+        var look = player.getLookAngle();
+        var right = net.minecraft.world.phys.Vec3.directionFromRotation(0, player.getYRot() + 90);
+        var hand = eye.add(look.scale(0.48)).add(right.scale(0.38)).add(0, -0.32, 0);
+        double radius = 0.18 + 0.42 * held / (double) CHARGE;
+        for (int i = 0; i < 10; i++) {
+            double a = i * Math.PI / 5 + held * 0.22;
+            double x = hand.x + Math.cos(a) * radius;
+            double y = hand.y + Math.sin(a) * radius;
+            double z = hand.z + Math.sin(a * 1.7) * radius * 0.35;
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE, x, y, z, 0, 0.015, 0);
+            if (i % 2 == 0)
+                level.addParticle(CrimsonDimension.scarletDust(0.75f), x, y, z, 0, 0.025, 0);
+        }
+        if (held % 5 == 0) {
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.FLASH, hand.x, hand.y, hand.z, 0, 0, 0);
+            level.addParticle(net.minecraft.core.particles.ParticleTypes.CRIT, hand.x, hand.y, hand.z, 0.12, 0.12, 0.12);
+        }
+        if (held == CHARGE) {
+            PacketDistributor.sendToServer(new UsePayload(2));
+            releaseTick = level.getGameTime();
+            level.playLocalSound(player.getX(), player.getY(), player.getZ(),
+                    RiftSounds.SPATIAL_CUT.value(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.94F, 0.82F, false);
+            held++;
+        }
+    }
+
+    private static void addBloodMonarchLayer(EntityRenderersEvent.AddLayers event) {
+        for (var skin : event.getSkins()) {
+            var renderer = event.getSkin(skin);
+            if (renderer instanceof PlayerRenderer playerRenderer) {
+                boolean slim = skin == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+                var layer = slim ? net.minecraft.client.model.geom.ModelLayers.PLAYER_SLIM
+                        : net.minecraft.client.model.geom.ModelLayers.PLAYER;
+                try {
+                    var field = net.minecraft.client.renderer.entity.LivingEntityRenderer.class.getDeclaredField("model");
+                    field.setAccessible(true);
+                    field.set(playerRenderer, new RiftPlayerModel(event.getEntityModels().bakeLayer(layer), slim));
+                } catch (ReflectiveOperationException ex) {
+                    com.mojang.logging.LogUtils.getLogger().warn("Rift Lord: анимации игрока отключены", ex);
+                }
+                playerRenderer.addLayer(new BloodMonarchArmorLayer(playerRenderer));
+                playerRenderer.addLayer(new AbyssalArmorLayer(playerRenderer));
+            }
+        }
+    }
+
+    static void init(IEventBus bus) {
+        PhaseClient.init();
+        ScytheRiftClient.init();
+        RiftIntroClient.init();
+        StormClient.init();
+        bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerBlockEntityRenderer(RiftLord.RIFT_PORTAL_ENTITY.get(), RiftPortalBlockRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_WOLF_RIFT.get(), RiftWolfRiftRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_HERALD.get(), com.example.riftlord.herald.client.HeraldRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_WOLF.get(), RiftWolfModel.Renderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_ECHO.get(), RiftEchoRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_MAGE.get(), RiftMobClientModels.MageRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_EXECUTIONER.get(), RiftMobClientModels.ExecutionerRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_SENTINEL.get(), RiftMobClientModels.SentinelRenderer::new);
+            e.registerEntityRenderer(RiftLord.FALLEN_BLADE.get(), RiftMobClientModels.BladeRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_STALKER.get(), RiftMobClientModels.StalkerRenderer::new);
+            e.registerEntityRenderer(RiftLord.RIFT_KUNAI_PROJECTILE.get(), RiftKunaiProjectileRenderer::new);
+            e.registerEntityRenderer(RiftLord.DEVOURER.get(), RiftMobClientModels.DevourerRenderer::new);
+        });
+        bus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterLayerDefinitions e) -> {
+            e.registerLayerDefinition(com.example.riftlord.herald.client.HeraldRenderer.LAYER, com.example.riftlord.herald.client.HeraldRenderer::layer);
+            e.registerLayerDefinition(RiftWolfModel.LAYER, RiftWolfModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.MageModel.LAYER, RiftMobClientModels.MageModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.ExecutionerModel.LAYER, RiftMobClientModels.ExecutionerModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.SentinelModel.LAYER, RiftMobClientModels.SentinelModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.DevourerModel.LAYER, RiftMobClientModels.DevourerModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.BladeModel.LAYER, RiftMobClientModels.BladeModel::createBodyLayer);
+            e.registerLayerDefinition(RiftMobClientModels.StalkerModel.LAYER, RiftMobClientModels.StalkerModel::createBodyLayer);
+        });
+        bus.addListener(Client::addBloodMonarchLayer);
+        // Intercept the attack mapping before vanilla processes the swing and resets charge.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered e) -> {
+            net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+            if (e.isUseItem() && minecraft.player != null && minecraft.level != null
+                    && AbyssalAbilityManager.fullSet(minecraft.player) && minecraft.player.isInvisible()) {
+                RiftWolfRift portal = getAimedAbyssalPortal(minecraft);
+                if (portal != null) {
+                    e.setCanceled(true);
+                    e.setSwingHand(false);
+                    PacketDistributor.sendToServer(new AbyssalAbilityPayload(1, portal.getId()));
+                }
+                return;
+            }
+            if (!e.isAttack() || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+            if (minecraft.player == null || minecraft.hitResult == null) return;
+            if (minecraft.hitResult.getType() != net.minecraft.world.phys.HitResult.Type.MISS) return;
+            if (!minecraft.player.getMainHandItem().is(RiftLord.RIFT_SCYTHE.get())) return;
+            if (minecraft.player.getAttackStrengthScale(0.0F) < 0.999F) return;
+            PacketDistributor.sendToServer(new UsePayload(10));
+            minecraft.player.resetAttackStrengthTicker();
+        });
+        NeoForge.EVENT_BUS.addListener(SlashFx::render);
+        NeoForge.EVENT_BUS.addListener(MeleeSlashFx::render);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) -> StormClient.render(event));
+        NeoForge.EVENT_BUS.addListener(Client::animateCamera);
+        NeoForge.EVENT_BUS.addListener(Client::zoomCamera);
+        NeoForge.EVENT_BUS.addListener(Client::darkenDomainFog);
+        bus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(
+                ResourceLocation.fromNamespaceAndPath(RiftLord.ID, "abilities"), Client::hud));
+        bus.addListener((RegisterKeyMappingsEvent e) -> {
+            for (KeyMapping k : KEYS) e.register(k);
+            e.register(ABYSSAL_KEY);
+            e.register(ABYSSAL_COLLAPSE_KEY);
+        });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null) {
+                DOMAIN_ANIMATIONS.clear();
+                ABILITY_ANIMATIONS.clear();
+                ACTIVE_DOMAINS.clear();
+                worldSlashCooldownUntil = 0L;
+                worldSlashCooldownPrompt = false;
+                held = 0;
+                wolfJumpKeyWasDown = false;
+            } else {
+                ABILITY_ANIMATIONS.entrySet().removeIf(entry ->
+                        mc.level.getGameTime() - entry.getValue().startTick()
+                                > (entry.getValue().animation() == 7 ? 120L : 80L)
+                                || mc.level.getGameTime() < entry.getValue().startTick());
+                DOMAIN_ANIMATIONS.entrySet().removeIf(entry ->
+                        mc.level.getGameTime() - entry.getValue().startTick() > 120L);
+                ACTIVE_DOMAINS.entrySet().removeIf(entry ->
+                        !entry.getValue().dimension().equals(mc.level.dimension().location())
+                                || mc.level.getGameTime() - entry.getValue().lastSeenTick() > 80L);
+            }
+            wolfJumpInput();
+            for (int i = 0; i < KEYS.length; i++) {
+                while (KEYS[i].consumeClick()) {
+                    if (i == 0) {
+                        // R is shared: route by the armor set actually worn.
+                        if (mc.player != null && AbyssalAbilityManager.fullSet(mc.player)) {
+                            PacketDistributor.sendToServer(new AbyssalAbilityPayload(2, -1));
+                        } else if (mc.player != null && Abilities.fullSet(mc.player)) {
+                            PacketDistributor.sendToServer(new UsePayload(0));
+                        }
+                    } else if (i != 2) {
+                        PacketDistributor.sendToServer(new UsePayload(i));
+                    }
+                }
+            }
+            while (ABYSSAL_KEY.consumeClick())
+                PacketDistributor.sendToServer(new AbyssalAbilityPayload(0, -1));
+            while (ABYSSAL_COLLAPSE_KEY.consumeClick()) {
+                if (mc.player != null && AbyssalAbilityManager.fullSet(mc.player))
+                    PacketDistributor.sendToServer(new AbyssalAbilityPayload(3, -1));
+            }
+            charge();
+            if (mc.level != null && !mc.isPaused())
+                ACTIVE_DOMAINS.values().forEach(a -> DomainRender.particles(a.center()));
+        });
+    }
+}
+
 ## Source: CitadelArchitecture.java
 
 ### java/com/example/riftlord/worldgen/CitadelArchitecture.java (9606 bytes)
@@ -5560,23 +9087,6 @@ final class RiftWolfSummoning {
             }
             if (age >= 66) iterator.remove();
         }
-    }
-}
-
-## Additional entity source: WolfGravestoneItem.java
-
-### java/com/example/riftlord/WolfGravestoneItem.java (392 bytes)
-
-package com.example.riftlord;
-
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.Tiers;
-
-final class WolfGravestoneItem extends SwordItem {
-    WolfGravestoneItem(Item.Properties properties) {
-        super(Tiers.NETHERITE, properties.attributes(
-                SwordItem.createAttributes(Tiers.NETHERITE, 4, -2.55F)));
     }
 }
 
