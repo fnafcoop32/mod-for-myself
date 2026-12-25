@@ -50,6 +50,9 @@ jobs:
                       target.parent.mkdir(parents=True, exist_ok=True)
                       target.write_bytes(z.read(i))
               (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+          # Include the exact input archive in the audit artifact so it can be reviewed
+          # byte-for-byte; never run any scripts or Gradle tasks from it.
+          (out / "RiftLord-GrandCitadel-sources.zip").write_bytes(archive.read_bytes())
               (out / "archive.sha256").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n")
               print(f"Inspected {len(manifest)} files, {total} bytes. Nothing from the archive was executed.")
           PY
