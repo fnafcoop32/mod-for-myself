@@ -429,12 +429,20 @@ gates = [
     ("if (slice.maxY() >= baseY + 1 && slice.minY() <= baseY + 18)",
      "if (cTouches(slice, cx, baseY, cz, -5, 5, -11, 3)\n                && slice.maxY() >= baseY + 1 && slice.minY() <= baseY + 18)"),
     ("if (slice.maxY() >= baseY && slice.minY() <= baseY + 60)",
-     "if (cTouches(slice, cx, baseY, cz, -17, 17, 6, 35)\n                && slice.maxY() >= baseY && slice.minY() <= baseY + 60)"),
+     "if (cTouches(slice, cx, baseY, cz - 6, -17, 17, 6, 35)\n                && slice.maxY() >= baseY && slice.minY() <= baseY + 60)"),
 ]
 for old, new in gates:
     if post.count(old) != 1:
         raise SystemExit(f"Citadel feature gate anchor mismatch: {old}")
     post = post.replace(old, new, 1)
+# Shift only the main throne hall 6 blocks toward the island centre.
+# The bridge, entrance platform, gatehouse, towers and courtyard keep their original origins.
+hall_anchor = "keep(context(level, slice, cx, baseY, cz, 0xD1L));"
+if post.count(hall_anchor) != 1:
+    raise SystemExit("Citadel main-hall context anchor missing or ambiguous.")
+post = post.replace(hall_anchor,
+    "// The keep floor now sits fully on the island; the floating bridge remains unchanged.\n"
+    "            keep(context(level, slice, cx, baseY, cz - 6, 0xD1L));", 1)
 if "context(level, box," in post or "cTouches(box," in post:
     raise SystemExit("Citadel still has an unclipped feature context.")
 piece = piece[:post_start] + post + piece[post_end:]
