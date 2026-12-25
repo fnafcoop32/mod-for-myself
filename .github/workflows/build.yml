@@ -350,26 +350,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PACKAGE="/tmp/Rift-Herald-integration"
-          mkdir -p "$PACKAGE"
-          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/Rift-Herald-integration.zip" -o /tmp/Rift-Herald-integration.zip
-          unzip -q /tmp/Rift-Herald-integration.zip -d "$PACKAGE"
-          PATCH="$PACKAGE/rift-herald.patch"
-          test -s "$PATCH"
+          mkdir -p /tmp/rift-herald
+          PATCH_B64=/tmp/rift-herald/patch.gz.b64
+          PATCH=/tmp/rift-herald/rift-herald.patch
+          : > "$PATCH_B64"
+          BASE="https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/text-patch-v2"
+          for part in 00 01 02 03 04 05 06 07 08 09; do
+            curl -fsSL "$BASE/part_${part}.b64" >> "$PATCH_B64"
+          done
+          test "$(wc -c < "$PATCH_B64")" -eq 19064
+          base64 -d "$PATCH_B64" | gzip -dc > "$PATCH"
           cd mdk
           git init -q
           git apply --check "$PATCH"
           git apply "$PATCH"
           cd ..
-          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/add_extra_move.py" -o /tmp/add_herald_extra.py
-          python /tmp/add_herald_extra.py "mdk/src/main/java/com/example/riftlord/herald"
+          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/add_extra_move.py" -o /tmp/rift-herald/add_extra_move.py
+          python /tmp/rift-herald/add_extra_move.py "mdk/src/main/java/com/example/riftlord/herald"
+          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/generate_herald_assets.py" -o /tmp/rift-herald/generate_herald_assets.py
+          python /tmp/rift-herald/generate_herald_assets.py
           test -f mdk/src/main/java/com/example/riftlord/herald/RiftHerald.java
+          test -f mdk/src/main/java/com/example/riftlord/herald/HeraldArrival.java
           test -f mdk/src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java
-          test -f mdk/src/main/resources/assets/riftlord/textures/entity/herald/armor.png
-          test -f mdk/src/main/resources/assets/riftlord/sounds/herald/arrival.ogg
+          test -s mdk/src/main/resources/assets/riftlord/textures/entity/herald/armor.png
+          test -s mdk/src/main/resources/assets/riftlord/textures/entity/herald/emissive.png
+          for sound in arrival collapse shear windup; do
+            test -s "mdk/src/main/resources/assets/riftlord/sounds/herald/$sound.ogg"
+          done
           grep -q 'heraldPending' mdk/src/main/java/com/example/riftlord/SpatialInstability.java
           grep -q 'ECHO(82,196,8,24,42,60)' mdk/src/main/java/com/example/riftlord/herald/HeraldMove.java
-          echo "Rift Herald, global 100% spawn, assets and combat extension integrated."
+          echo "Rift Herald classes, global instability spawn, textures, sounds and combat extension integrated."
       - name: Build
         shell: bash
         run: |
