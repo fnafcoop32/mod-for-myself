@@ -122,10 +122,13 @@ new_reset = """        if (jumpResetDelay > 0) jumpResetDelay--;
         if (queuedJumpVelocity > 0.0) {
             Vec3 velocity = getDeltaMovement();
             Vec3 direction = horizontalForward();
+            // The impulse is applied after super.tick(); clear the previous
+            // ground-collision state or the next ridden tick cancels the jump.
+            setOnGround(false);
+            hasImpulse = true;
             setDeltaMovement(velocity.x + direction.x * queuedForwardBoost,
                     queuedJumpVelocity,
                     velocity.z + direction.z * queuedForwardBoost);
-            hasImpulse = true;
             queuedJumpVelocity = 0.0;
             queuedForwardBoost = 0.0;
             jumpResetDelay = 6;
