@@ -1,0 +1,61 @@
+name: audit-grand-citadel-source
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'RiftLord-GrandCitadel-sources.zip'
+      - '.github/workflows/audit-grand-citadel.yml'
+  workflow_dispatch:
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect archive without executing bundled code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s RiftLord-GrandCitadel-sources.zip
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import json, hashlib
+          archive = Path("RiftLord-GrandCitadel-sources.zip")
+          out = Path("audit/grand-citadel")
+          out.mkdir(parents=True, exist_ok=True)
+          with ZipFile(archive) as z:
+              infos = z.infolist()
+              if len(infos) > 20000:
+                  raise SystemExit("Archive has too many entries; aborting audit.")
+              total = sum(i.file_size for i in infos)
+              if total > 250 * 1024 * 1024:
+                  raise SystemExit(f"Archive too large to inspect safely: {total}")
+              bad = [i.filename for i in infos if Path(i.filename).is_absolute() or ".." in Path(i.filename).parts]
+              if bad:
+                  raise SystemExit("Archive contains unsafe paths: " + repr(bad[:10]))
+              manifest = []
+              for i in infos:
+                  if i.is_dir():
+                      continue
+                  manifest.append({
+                      "path": i.filename,
+                      "size": i.file_size,
+                      "crc": i.CRC,
+                      "sha256": hashlib.sha256(z.read(i)).hexdigest()
+                  })
+                  lower = i.filename.lower()
+                  # Extract source/resource project files for code review.
+                  if lower.endswith((".java", ".json", ".mcmeta", ".nbt", ".schem", ".snbt", ".png", ".mcfunction", ".toml", ".md")):
+                      target = out / i.filename
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(z.read(i))
+              (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+              (out / "archive.sha256").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n")
+              print(f"Inspected {len(manifest)} files, {total} bytes. Nothing from the archive was executed.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grand-citadel-source-audit
+          path: audit/grand-citadel/
+          if-no-files-found: error
+          retention-days: 7
