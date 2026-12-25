@@ -55,3 +55,71 @@ if "if (!overworld.hasChunkAt(portalPos) || !overworld.hasChunkAt(ground))" not 
 
 path.write_text(source, encoding="utf-8")
 print("Natural rift placement now skips unloaded chunks; no remote chunk generation is forced.")
+
+# Expiration and transfer must not read or mutate portal cells in unloaded chunks.
+expire_old = """    private static void expireRifts(ServerLevel overworld) {
+        Set<PortalRecord> records = new HashSet<>(PORTAL_BLOCKS.values());
+        for (PortalRecord record : records) {
+            if (record.level == overworld && overworld.getGameTime() >= record.expiresAt) clearPortal(record);
+        }
+    }
+"""
+expire_new = """    private static boolean allPortalChunksLoaded(PortalRecord record) {
+        for (long key : record.blockKeys) {
+            if (!record.level.hasChunkAt(BlockPos.of(key))) return false;
+        }
+        return true;
+    }
+
+    private static void expireRifts(ServerLevel overworld) {
+        Set<PortalRecord> records = new HashSet<>(PORTAL_BLOCKS.values());
+        for (PortalRecord record : records) {
+            if (record.level == overworld && overworld.getGameTime() >= record.expiresAt
+                    && allPortalChunksLoaded(record)) {
+                clearPortal(record);
+            }
+        }
+    }
+"""
+if source.count(expire_old) != 1:
+    raise SystemExit("Expected one expireRifts block; refusing an unsafe edit.")
+source = source.replace(expire_old, expire_new, 1)
+
+transfer_old = """            if (source != null && player.serverLevel() == source.level
+                    && source.level.getBlockState(source.base).is(RiftLord.RIFT_PORTAL.get())
+                    && !RUNS.containsKey(playerId)) {
+                enterArena(player, source);
+            }
+"""
+transfer_new = """            if (source != null && player.serverLevel() == source.level
+                    && allPortalChunksLoaded(source)
+                    && source.level.getBlockState(source.base).is(RiftLord.RIFT_PORTAL.get())
+                    && !RUNS.containsKey(playerId)) {
+                enterArena(player, source);
+            }
+"""
+if source.count(transfer_old) != 1:
+    raise SystemExit("Expected one pending portal transfer check; refusing an unsafe edit.")
+source = source.replace(transfer_old, transfer_new, 1)
+
+clear_old = """            if (record.level.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get())) {
+                record.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                removed = true;
+            }
+"""
+clear_new = """            if (record.level.hasChunkAt(pos)
+                    && record.level.getBlockState(pos).is(RiftLord.RIFT_PORTAL.get())) {
+                record.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                removed = true;
+            }
+"""
+if source.count(clear_old) != 1:
+    raise SystemExit("Expected one clearPortal block access; refusing an unsafe edit.")
+source = source.replace(clear_old, clear_new, 1)
+
+if source.count("private static boolean allPortalChunksLoaded(PortalRecord record)") != 1:
+    raise SystemExit("Missing allPortalChunksLoaded guard.")
+if "&& allPortalChunksLoaded(record)" not in source or "&& allPortalChunksLoaded(source)" not in source:
+    raise SystemExit("Missing rift expiration/transfer chunk guards.")
+path.write_text(source, encoding="utf-8")
+print("Natural rift placement, transfer, expiration and cleanup all guard unloaded chunks.")
