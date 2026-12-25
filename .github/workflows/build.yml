@@ -296,7 +296,7 @@ jobs:
           git clone --depth 1 https://github.com/NeoForgeMDKs/MDK-1.21.1-ModDevGradle mdk
           rm -rf mdk/src/main/java mdk/src/main/resources
           cp -r src/main/java src/main/resources mdk/src/main/
-          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.70/' mdk/gradle.properties
+          sed -i 's/^mod_id=.*/mod_id=riftlord/; s/^mod_name=.*/mod_name=Rift Lord/; s/^mod_group_id=.*/mod_group_id=com.example.riftlord/; s/^mod_version=.*/mod_version=1.0.71/' mdk/gradle.properties
           printf '\ncurios_version=9.6.1+1.21.1\n' >> mdk/gradle.properties
           python - <<'PY'
           from pathlib import Path
@@ -346,6 +346,30 @@ jobs:
               source = source.replace(dep_anchor, dep_replacement, 1)
           p.write_text(source, encoding="utf-8")
           PY
+      - name: Integrate Rift Herald
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="/tmp/Rift-Herald-integration"
+          mkdir -p "$PACKAGE"
+          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/Rift-Herald-integration.zip" -o /tmp/Rift-Herald-integration.zip
+          unzip -q /tmp/Rift-Herald-integration.zip -d "$PACKAGE"
+          PATCH="$PACKAGE/rift-herald.patch"
+          test -s "$PATCH"
+          cd mdk
+          git init -q
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          cd ..
+          curl -fsSL "https://raw.githubusercontent.com/fnafcoop32/mod-for-myself/integrate-rift-herald/.github/rift-herald/add_extra_move.py" -o /tmp/add_herald_extra.py
+          python /tmp/add_herald_extra.py "mdk/src/main/java/com/example/riftlord/herald"
+          test -f mdk/src/main/java/com/example/riftlord/herald/RiftHerald.java
+          test -f mdk/src/main/java/com/example/riftlord/herald/client/HeraldRenderer.java
+          test -f mdk/src/main/resources/assets/riftlord/textures/entity/herald/armor.png
+          test -f mdk/src/main/resources/assets/riftlord/sounds/herald/arrival.ogg
+          grep -q 'heraldPending' mdk/src/main/java/com/example/riftlord/SpatialInstability.java
+          grep -q 'ECHO(82,196,8,24,42,60)' mdk/src/main/java/com/example/riftlord/herald/HeraldMove.java
+          echo "Rift Herald, global 100% spawn, assets and combat extension integrated."
       - name: Build
         shell: bash
         run: |
@@ -377,7 +401,7 @@ jobs:
           cat > "$ROOT/README.md" <<'EOF'
           # Rift Lord — полный проект
 
-          Версия мода: 1.0.70
+          Версия мода: 1.0.71
           Minecraft: 1.21.1
           NeoForge: 21.1.268
           Java: 21
