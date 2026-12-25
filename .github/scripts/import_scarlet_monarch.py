@@ -266,7 +266,7 @@ final class BloodMonarchArmorLayer extends RenderLayer<AbstractClientPlayer, Pla
                         .setUv(vertex[3] / GEOMETRY.textureWidth, vertex[4] / GEOMETRY.textureHeight)
                         .setOverlay(OverlayTexture.NO_OVERLAY)
                         .setLight(packedLight)
-                        .setNormal(pose.normal(), nx, ny, nz);
+                        .setNormal(pose, nx, ny, nz);
             }
         }
         poseStack.popPose();
