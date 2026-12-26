@@ -59,6 +59,15 @@ armor_items = """    static DeferredHolder<Item, ArmorItem> masterArmorerArmor(S
             () -> new Item(new Item.Properties().stacksTo(1)));
 """
 lord = once(lord, abyss_helmet_anchor, abyss_helmet_anchor + "\n" + armor_items, "Master Armorer armor items")
+wolf_entity_anchor = """    static final DeferredHolder<EntityType<?>, EntityType<RiftWolf>> RIFT_WOLF = ENTITY_TYPES.register("rift_wolf","""
+wolf_entity_insert = """    static final DeferredHolder<EntityType<?>, EntityType<ArmorerWeaponDisplay>> ARMORER_DISPLAY = ENTITY_TYPES.register("armorer_display",
+            () -> EntityType.Builder.of(ArmorerWeaponDisplay::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F).clientTrackingRange(48).updateInterval(1)
+                    .build("riftlord:armorer_display"));
+
+"""
+lord = once(lord, wolf_entity_anchor, wolf_entity_insert + wolf_entity_anchor, "Master Armorer display entity")
+
 tab_anchor = """                    ABYSSAL_ARMOR.forEach(a -> out.accept(a.get()));
 """
 lord = once(lord, tab_anchor, tab_anchor +
@@ -100,6 +109,11 @@ layer_anchor = """                playerRenderer.addLayer(new AbyssalArmorLayer(
 client = once(client, layer_anchor, layer_anchor +
               """                playerRenderer.addLayer(new MasterArmorerArmorLayer(playerRenderer));
 """, "Master Armorer player render layer")
+wolf_renderer_anchor = """            e.registerEntityRenderer(RiftLord.RIFT_WOLF.get(), RiftWolfModel.Renderer::new);
+"""
+client = once(client, wolf_renderer_anchor,
+              """            e.registerEntityRenderer(RiftLord.ARMORER_DISPLAY.get(), ArmorerWeaponDisplayRenderer::new);
+""" + wolf_renderer_anchor, "Master Armorer display renderer")
 client = once(client,
     """        boolean abyssalSet = AbyssalAbilityManager.fullSet(mc.player);
         if (!riftSet && !abyssalSet) return;

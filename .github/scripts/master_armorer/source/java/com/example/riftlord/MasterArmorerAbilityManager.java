@@ -14,7 +14,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.Display.ItemDisplay;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -25,7 +24,6 @@ import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SwordItem;
@@ -124,10 +122,10 @@ final class MasterArmorerAbilityManager {
         final ServerLevel level;
         final Vec3 target;
         final RiftWolfRift portal;
-        final ItemDisplay hand;
+        final ArmorerWeaponDisplay hand;
         final long started;
 
-        StrikeState(ServerLevel level, Vec3 target, RiftWolfRift portal, ItemDisplay hand, long started) {
+        StrikeState(ServerLevel level, Vec3 target, RiftWolfRift portal, ArmorerWeaponDisplay hand, long started) {
             this.level = level;
             this.target = target;
             this.portal = portal;
@@ -137,14 +135,14 @@ final class MasterArmorerAbilityManager {
     }
 
     private static final class Projectile {
-        final ItemDisplay display;
+        final ArmorerWeaponDisplay display;
         final Set<UUID> hit = new HashSet<>();
         Vec3 position;
         Vec3 velocity;
         final int index;
         int age;
 
-        Projectile(ItemDisplay display, Vec3 position, Vec3 velocity, int index) {
+        Projectile(ArmorerWeaponDisplay display, Vec3 position, Vec3 velocity, int index) {
             this.display = display;
             this.position = position;
             this.velocity = velocity;
@@ -166,11 +164,11 @@ final class MasterArmorerAbilityManager {
     }
 
     private static final class WeaponSlot {
-        final ItemDisplay display;
+        final ArmorerWeaponDisplay display;
         final ItemStack stack;
         final int hiddenTrait;
 
-        WeaponSlot(ItemDisplay display, ItemStack stack, int hiddenTrait) {
+        WeaponSlot(ArmorerWeaponDisplay display, ItemStack stack, int hiddenTrait) {
             this.display = display;
             this.stack = stack;
             this.hiddenTrait = hiddenTrait;
@@ -283,10 +281,10 @@ final class MasterArmorerAbilityManager {
         Vec3 left = new Vec3(0, 1, 0).cross(forward).normalize();
         Vec3 portalPos = owner.position().add(left.scale(1.65)).add(0.0, owner.getBbHeight() + 0.75, 0.0);
         RiftWolfRift portal = spawnRift(level, portalPos, owner.getYRot(), 240);
-        ItemDisplay hand = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_HAND.get()),
-                portalPos.add(0, -0.05, 0), owner.getYRot(), 0, ItemDisplayContext.FIXED);
-        ItemDisplay box = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_CRATE.get()),
-                portalPos.add(0, 0.48, 0), owner.getYRot(), 0, ItemDisplayContext.FIXED);
+        ArmorerWeaponDisplay hand = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_HAND.get()),
+                portalPos.add(0, -0.05, 0), owner.getYRot(), 0, ArmorerWeaponDisplay.MODE_PROP);
+        ArmorerWeaponDisplay box = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_CRATE.get()),
+                portalPos.add(0, 0.48, 0), owner.getYRot(), 0, ArmorerWeaponDisplay.MODE_PROP);
         CrateState state = new CrateState(level, now, ThreadLocalRandom.current().nextInt(),
                 choices, portalPos);
         if (portal != null) state.visuals.add(portal);
@@ -354,8 +352,8 @@ final class MasterArmorerAbilityManager {
                 : hit.getLocation();
         target = new Vec3(target.x, Math.max(level.getMinBuildHeight() + 1, target.y), target.z);
         RiftWolfRift portal = spawnRift(level, target.add(0, 3.2, 0), owner.getYRot(), 28);
-        ItemDisplay hand = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_HAND.get()),
-                target.add(0, 3.0, 0), owner.getYRot(), 0, ItemDisplayContext.FIXED);
+        ArmorerWeaponDisplay hand = spawnDisplay(level, new ItemStack(RiftLord.ARMORER_HAND.get()),
+                target.add(0, 3.0, 0), owner.getYRot(), 0, ArmorerWeaponDisplay.MODE_PROP);
         STRIKES.put(owner.getUUID(), new StrikeState(level, target, portal, hand, now));
         level.playSound(null, BlockPos.containing(target), SoundEvents.RESPAWN_ANCHOR_CHARGE,
                 SoundSource.PLAYERS, 0.95F, 0.7F);
@@ -387,7 +385,7 @@ final class MasterArmorerAbilityManager {
                 victim.setDeltaMovement(victim.getDeltaMovement().add(push));
                 victim.hurtMarked = true;
             }
-            state.level.playSound(null, BlockPos.containing(state.target), SoundEvents.GENERIC_EXPLODE,
+            state.level.playSound(null, BlockPos.containing(state.target), SoundEvents.GENERIC_EXPLODE.value(),
                     SoundSource.PLAYERS, 0.65F, 0.82F);
         }
         if (age >= 18) {
@@ -437,8 +435,8 @@ final class MasterArmorerAbilityManager {
             if ((i % 3) == 0) direction = direction.add(
                     right.scale((ThreadLocalRandom.current().nextDouble() - 0.5) * 0.26)
                             .add(0, (ThreadLocalRandom.current().nextDouble() - 0.5) * 0.18, 0)).normalize();
-            ItemDisplay display = spawnDisplay(level, new ItemStack(item), start,
-                    owner.getYRot(), 0, ItemDisplayContext.FIXED);
+            ArmorerWeaponDisplay display = spawnDisplay(level, new ItemStack(item), start,
+                    owner.getYRot(), 0, ArmorerWeaponDisplay.MODE_FLYING);
             if (display != null) state.projectiles.add(new Projectile(display, start,
                     direction.scale(0.9), i));
         }
@@ -543,8 +541,8 @@ final class MasterArmorerAbilityManager {
             int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
             Vec3 p = new Vec3(bx + 0.5, ground + 0.08, bz + 0.5);
             ItemStack weapon = new ItemStack(pool.get(ThreadLocalRandom.current().nextInt(pool.size())));
-            ItemDisplay display = spawnDisplay(level, weapon, p,
-                    ThreadLocalRandom.current().nextFloat() * 360.0F, 0, ItemDisplayContext.FIXED);
+            ArmorerWeaponDisplay display = spawnDisplay(level, weapon, p,
+                    ThreadLocalRandom.current().nextFloat() * 360.0F, 0, ArmorerWeaponDisplay.MODE_UPRIGHT);
             if (display != null) domain.weapons.add(new WeaponSlot(display, weapon, ThreadLocalRandom.current().nextInt(8)));
         }
 
@@ -651,7 +649,7 @@ final class MasterArmorerAbilityManager {
         if (cooldown && domain.level == owner.level())
             DOMAIN_READY.put(owner.getUUID(), domain.level.getGameTime() + DOMAIN_COOLDOWN_TICKS);
         if (owner.isAlive()) owner.displayClientMessage(Component.literal("Территория арсенала схлопнулась."), true);
-        domain.level.playSound(null, owner.blockPosition(), SoundEvents.RESPAWN_ANCHOR_DEPLETE,
+        domain.level.playSound(null, owner.blockPosition(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(),
                 SoundSource.PLAYERS, 0.85F, 0.72F);
     }
 
@@ -696,7 +694,7 @@ final class MasterArmorerAbilityManager {
             case 0 -> event.setAmount(event.getAmount() + 3.0F);
             case 1 -> attacker.heal(1.0F);
             case 2 -> victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 50, 1, true, true, true));
-            case 3 -> victim.setSecondsOnFire(2);
+            case 3 -> victim.addEffect(new MobEffectInstance(MobEffects.WITHER, 40, 0, true, true, true));
             case 4 -> {
                 Vec3 push = victim.position().subtract(attacker.position()).normalize().scale(0.38).add(0, 0.12, 0);
                 victim.setDeltaMovement(victim.getDeltaMovement().add(push));
@@ -782,14 +780,13 @@ final class MasterArmorerAbilityManager {
         return level.addFreshEntity(portal) ? portal : null;
     }
 
-    private static ItemDisplay spawnDisplay(ServerLevel level, ItemStack stack, Vec3 pos,
-                                            float yaw, float pitch, ItemDisplayContext context) {
-        ItemDisplay display = EntityType.ITEM_DISPLAY.create(level);
+    private static ArmorerWeaponDisplay spawnDisplay(ServerLevel level, ItemStack stack, Vec3 pos,
+                                                       float yaw, float pitch, int mode) {
+        ArmorerWeaponDisplay display = RiftLord.ARMORER_DISPLAY.get().create(level);
         if (display == null) return null;
-        display.setItemStack(stack.copy());
-        display.setItemTransform(context);
-        display.setNoGravity(true);
-        display.setInvulnerable(true);
+        display.setDisplayStack(stack);
+        display.setDisplayMode(mode);
+        display.setLifetime(20 * 60);
         display.moveTo(pos.x, pos.y, pos.z, yaw, pitch);
         return level.addFreshEntity(display) ? display : null;
     }
